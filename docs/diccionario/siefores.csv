@@ -1,0 +1,11 @@
+# Tabla: siefores — Catalogo de SIEFOREs generacionales (cada trabajador
+# cotiza en la SIEFORE de su rango de anio de nacimiento).
+# Origen: se deriva de las filas de GET /api/v1/consar/rendimientos/snapshot.
+# Solo se almacenan las 9 generacionales por anio de nacimiento:
+#   sb 1000 = SB Inicial (nacidos 2000+)
+#   sb 95-99 ... sb 60-64 = nacidos 1995-99 ... 1960-64
+# Se filtran Pensiones y subcuentas (SAC, SIAV, SPS) en la ingesta.
+columna,tipo,llave,descripcion,ejemplo
+slug,VARCHAR(40),PK,Identificador de la SIEFORE,sb 85-89
+nombre,VARCHAR(120),,Nombre oficial,Siefore Basica 85-89
+categoria,VARCHAR(40),,Clasificacion (basica_edad etc.),basica_edad

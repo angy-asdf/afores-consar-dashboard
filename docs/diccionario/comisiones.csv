@@ -1,0 +1,10 @@
+# Tabla: comisiones — Serie mensual de la comision que cobra cada AFORE,
+# en porcentaje anual sobre el saldo administrado.
+# Origen: GET /api/v1/consar/comisiones/serie?afore_codigo=X
+# (1 llamada por AFORE por ciclo; devuelve la historia completa).
+# Cobertura: 2008-03 a 2025-06. Valores observados: 0.52% a 3.3%.
+# Contexto: el tope regulatorio CONSAR bajo de ~1.96% (2008) a ~0.55% (2025).
+columna,tipo,llave,descripcion,ejemplo
+afore_codigo,VARCHAR(40),PK,AFORE que cobra (ref afores.codigo),profuturo
+fecha,DATE,PK,Mes del dato (siempre dia 1),2025-06-01
+comision_pct,DOUBLE,,Porcentaje anual sobre saldo administrado,0.55

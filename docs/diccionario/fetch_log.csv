@@ -1,0 +1,9 @@
+# Tabla: fetch_log — Bitacora de ejecucion del pipeline de ingesta.
+# Un renglon por componente y ciclo: evidencia de cuando y cuanto se
+# escribio. La usa el dashboard para el pie de estado.
+columna,tipo,llave,descripcion,ejemplo
+id,BIGINT UNSIGNED,PK AUTO_INCREMENT,Consecutivo,10
+ts,DATETIME,,Momento del evento (hora del contenedor),2026-10-16 20:24:14
+componente,VARCHAR(40),,"Etapa del pipeline: afores, comisiones, rendimientos",rendimientos
+detalle,VARCHAR(255),,Descripcion / conteo de errores,snapshots; errores=0
+filas,INT,,Filas escritas en ese evento,4520

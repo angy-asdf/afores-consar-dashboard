@@ -1,0 +1,15 @@
+# Secretos — no commitear
+.env
+.env.*
+!.env.example
+
+# Python
+__pycache__/
+*.py[cod]
+
+# SO / editores
+Thumbs.db
+Desktop.ini
+.DS_Store
+.vscode/
+.idea/

@@ -1,0 +1,10 @@
+# Tabla: afores — Catalogo de Administradoras de Fondos para el Retiro.
+# Origen: GET /api/v1/consar/afores (1 llamada por ciclo).
+# Notas: pensionissste es la unica 'publica'; pension_bienestar no cobra
+# comision (regimen sin comision sobre saldo, desde jul-2024).
+columna,tipo,llave,descripcion,ejemplo
+id,INT,PK,Identificador de la AFORE en la API,1
+codigo,VARCHAR(40),UNIQUE,Slug usado en las demas tablas y en los parametros de la API,profuturo
+nombre_corto,VARCHAR(80),,Nombre comercial para mostrar,Profuturo
+tipo_pension,VARCHAR(20),,"Regimen: privada, publica o bienestar",privada
+activa,BOOLEAN,,Si la AFORE esta operando,1

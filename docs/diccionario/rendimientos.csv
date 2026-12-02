@@ -1,0 +1,18 @@
+# Tabla: rendimientos — Rendimiento neto anualizado por AFORE y SIEFORE,
+# por mes de corte y plazo de calculo.
+# Origen: GET /api/v1/consar/rendimientos/snapshot?fecha=YYYY-MM&plazo=P
+# (1 llamada por mes y plazo; cada respuesta trae todas las AFOREs/SIEFOREs).
+# CLAVE DE INTERPRETACION: cada fila es UN numero — el rendimiento neto
+# anualizado de los ultimos `plazo` meses terminando en `fecha`. El plazo
+# no cambia cuantas filas hay, cambia su significado; la dimension
+# temporal se obtiene con una llamada por cada fecha.
+# Cobertura almacenada: 2023-12 a 2025-12. Valores: 1.24% a 23.21%.
+# Historia mensual por plazo: 12_meses y 36_meses (24 meses atras por
+# ciclo); 24_meses y 5_anios conservan solo el mes mas reciente.
+# Indice adicional: idx_rend (siefore_slug, plazo, fecha).
+columna,tipo,llave,descripcion,ejemplo
+afore_codigo,VARCHAR(40),PK,AFORE (ref afores.codigo),profuturo
+siefore_slug,VARCHAR(40),PK,SIEFORE (ref siefores.slug),sb 85-89
+plazo,VARCHAR(20),PK,"Ventana de calculo: 12_meses, 24_meses, 36_meses, 5_anios",12_meses
+fecha,DATE,PK,Mes de corte (siempre dia 1),2025-12-01
+rendimiento_pct,DOUBLE,,Rendimiento neto anualizado (%) en la ventana plazo terminando en fecha,17.45
