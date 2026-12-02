@@ -51,5 +51,21 @@ services:
         condition: service_healthy
     restart: unless-stopped
 
+  model:
+    build: ./model
+    image: afores-consar-model:local
+    environment:
+      DB_HOST: mysql
+      DB_PORT: "3306"
+      DB_NAME: afores
+      DB_USER: dash_user
+      DB_PASSWORD: ${MYSQL_PASSWORD:?Define MYSQL_PASSWORD en .env}
+      MODEL_PLAZOS: "12_meses,24_meses,36_meses"
+      MODEL_HORIZONTE: "3"
+    depends_on:
+      mysql:
+        condition: service_healthy
+    restart: "no"
+
 volumes:
   mysql_data:
