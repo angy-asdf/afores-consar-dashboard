@@ -1,0 +1,96 @@
+# Stack de prueba para CI: corre con un proyecto separado
+#   docker compose -f docker-compose.test.yml -p afores-test up -d --build
+# Contenedores/red/volumenes propios: no toca el entorno de compose.yaml.
+# Las credenciales son dummy exclusivas de esta prueba (solo existe en CI/local).
+services:
+  mysql:
+    image: mysql:8.4
+    environment:
+      MYSQL_ROOT_PASSWORD: test_root_pw
+      MYSQL_DATABASE: afores
+      MYSQL_USER: dash_user
+      MYSQL_PASSWORD: test_dash_pw
+    ports:
+      - "127.0.0.1:13306:3306"
+    volumes:
+      - mysql_data:/var/lib/mysql
+      - ./mysql:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "MYSQL_PWD=\"$$MYSQL_PASSWORD\" mysql --protocol=TCP -h 127.0.0.1 -u \"$$MYSQL_USER\" \"$$MYSQL_DATABASE\" -e 'SELECT 1 FROM afores LIMIT 1' >/dev/null 2>&1"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+      start_period: 30s
+    restart: unless-stopped
+
+  mock-api:
+    build: ./tests/mock_api
+    image: afores-consar-mock-api:test
+    healthcheck:
+      test: ["CMD-SHELL", "python -c \"import urllib.request;urllib.request.urlopen('http://localhost:8000/health')\""]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+      start_period: 5s
+    restart: unless-stopped
+
+  ingest:
+    build: ./ingest
+    image: afores-consar-ingest:test
+    environment:
+      DB_HOST: mysql
+      DB_PORT: "3306"
+      DB_NAME: afores
+      DB_USER: dash_user
+      DB_PASSWORD: test_dash_pw
+      API_BASE: http://mock-api:8000
+      REFRESH_HORAS: "9999"
+      RENDIMIENTOS_MESES_ATRAS: "12"
+      RENDIMIENTOS_PLAZOS_SERIE: "12_meses"
+    depends_on:
+      mysql:
+        condition: service_healthy
+      mock-api:
+        condition: service_healthy
+    restart: "no"
+
+  dash:
+    build: ./dash
+    image: afores-consar-dash:test
+    ports:
+      - "127.0.0.1:18051:8050"
+    environment:
+      DB_HOST: mysql
+      DB_PORT: "3306"
+      DB_NAME: afores
+      DB_USER: dash_user
+      DB_PASSWORD: test_dash_pw
+    depends_on:
+      mysql:
+        condition: service_healthy
+    restart: unless-stopped
+
+  model:
+    build: ./model
+    image: afores-consar-model:test
+    environment:
+      DB_HOST: mysql
+      DB_PORT: "3306"
+      DB_NAME: afores
+      DB_USER: dash_user
+      DB_PASSWORD: test_dash_pw
+      MODEL_PLAZOS: "12_meses"
+      MODEL_HORIZONTE: "3"
+      MODEL_ARTIFACTS: /app/artifacts
+    volumes:
+      - model_artifacts:/app/artifacts
+    depends_on:
+      mysql:
+        condition: service_healthy
+      ingest:
+        condition: service_started
+    restart: "no"
+
+volumes:
+  mysql_data:
+  model_artifacts:

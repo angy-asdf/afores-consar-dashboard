@@ -165,6 +165,33 @@ No uses `down -v` si quieres conservar la base: `-v` elimina el volumen.
   ciclo descargue también su historia mensual; además cada ciclo guarda el
   snapshot más reciente de los 4 plazos.
 
+## 6. Pruebas y CI
+
+Los tests usan **datos simulados**: la API de datosmexico.org solo se
+ejerce en el E2E real manual (el stack normal de `compose.yaml`).
+
+```bash
+# Unitarias (sin Docker, funciones aisladas con HTTP mockeado)
+pip install -r ingest/requirements.txt -r model/requirements.txt \
+            -r tests/requirements-test.txt
+pytest tests/unit -v
+
+# Integracion + smoke: stack de prueba aislado (-p afores-test),
+# con mock-api en lugar de la API real. No toca el entorno normal.
+docker compose -f docker-compose.test.yml -p afores-test up -d --build
+# esperar a que `model` termine (docker ps -a / logs) y luego:
+pytest tests/integration -v
+docker compose -f docker-compose.test.yml -p afores-test down -v
+```
+
+- `tests/mock_api/` — API CONSAR simulada (datos sinteticos
+  deterministas con ranking persistente entre AFOREs).
+- `tests/unit/` — funciones aisladas de `fetch_data.py` y `train.py`.
+- `tests/integration/` — smoke (contenedores, MySQL, batch `model`,
+  dashboard) y verificacion de ingesta, `data_quality`, `model_eval`,
+  `predicciones` y artefactos `.joblib`.
+- `.github/workflows/ci.yml` — corre ambos trabajos en push/PR a `main`.
+
 ## Problemas frecuentes
 
 - Puerto 8050 ocupado: define `DASH_PORT=8051` en `.env` y abre

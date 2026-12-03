@@ -1,0 +1,70 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  unit:
+    name: Pruebas unitarias
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Instalar dependencias
+        run: |
+          pip install -r ingest/requirements.txt \
+                      -r model/requirements.txt \
+                      -r tests/requirements-test.txt
+      - name: pytest unit
+        run: python -m pytest tests/unit -v
+
+  integration:
+    name: Integracion (compose de prueba)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Levantar stack de prueba
+        run: |
+          docker compose -f docker-compose.test.yml -p afores-test \
+            up -d --build
+
+      - name: Esperar a que el pipeline termine
+        run: |
+          # model es batch: esperar a que salga (max ~6 min)
+          for i in $(seq 1 72); do
+            st=$(docker inspect afores-test-model-1 \
+                 --format '{{.State.Status}}' 2>/dev/null || echo missing)
+            [ "$st" = "exited" ] && break
+            sleep 5
+          done
+          docker compose -f docker-compose.test.yml -p afores-test \
+            logs ingest model | tail -40
+          code=$(docker inspect afores-test-model-1 \
+                 --format '{{.State.ExitCode}}')
+          echo "model exit code: $code"
+          [ "$code" = "0" ]
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Instalar dependencias de prueba
+        run: pip install -r tests/requirements-test.txt
+      - name: pytest integration
+        run: python -m pytest tests/integration -v
+
+      - name: Diagnostico en fallo
+        if: failure()
+        run: |
+          docker compose -f docker-compose.test.yml -p afores-test ps -a
+          docker compose -f docker-compose.test.yml -p afores-test logs \
+            --tail=60
+
+      - name: Limpiar stack de prueba
+        if: always()
+        run: docker compose -f docker-compose.test.yml -p afores-test down -v
