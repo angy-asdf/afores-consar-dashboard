@@ -1,0 +1,14 @@
+# Tabla: data_quality — Resultados de la validacion de calidad que el
+# pipeline corre al final de cada ciclo de ingesta (la crea fetch_data.py
+# con CREATE TABLE IF NOT EXISTS). Un renglon por check; estado ok/warn/
+# fail, solo registra, nunca bloquea.
+# Hallazgos esperados: sb 95-99 con 17/25 cortes (warn cortes_serie y
+# completitud_grupo); frescura warn por rezago de publicacion de la API.
+columna,tipo,llave,descripcion,ejemplo
+id,BIGINT UNSIGNED,PK AUTO_INCREMENT,Consecutivo,1
+ts,DATETIME,,Momento del check,2026-12-03 18:36:09
+check_nombre,VARCHAR(60),,"Tipo de validacion: nulos, completitud_grupo, cortes_serie, rango_valores, integridad, duplicados, frescura",cortes_serie
+alcance,VARCHAR(120),,Tabla o grupo evaluado,sb 95-99/12_meses
+estado,VARCHAR(10),,ok / warn / fail,warn
+detalle,VARCHAR(255),,Descripcion del hallazgo,17/25 cortes
+n_afectados,INT,,Filas/grupos/cortes afectados,8

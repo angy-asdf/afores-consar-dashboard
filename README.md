@@ -145,6 +145,18 @@ No uses `down -v` si quieres conservar la base: `-v` elimina el volumen.
 - Pensión Bienestar no reporta comisión (régimen sin comisión sobre saldo).
 - La ingesta es idempotente (upserts por llave natural); re-correrla no
   duplica filas.
+- Al final de cada ciclo, la ingesta valida la **calidad de los datos**
+  y guarda cada check en `data_quality` (`ok`/`warn`/`fail`): nulos,
+  completitud por grupo, cortes por serie, rangos válidos, integridad
+  referencial, duplicados y frescura. Hallazgos actuales esperados:
+  `sb 95-99` con 17/25 cortes y rezago propio de la publicación de la
+  API. Revisar con:
+
+  ```bash
+  docker compose exec mysql mysql -u dash_user -p afores \
+    -e "SELECT * FROM data_quality WHERE estado<>'ok'
+        ORDER BY id DESC;"
+  ```
 - MySQL no publica puerto al host. Para MySQL Workbench, agrega al servicio
   `mysql`: `ports: ["127.0.0.1:3307:3306"]` y conéctate a 127.0.0.1:3307.
 - Variables del ingestor: `REFRESH_HORAS` (24), `RENDIMIENTOS_MESES_ATRAS`

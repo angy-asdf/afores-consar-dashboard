@@ -243,6 +243,154 @@ def ingesta_rendimientos(cur, conn):
     return total
 
 
+def crear_tabla_calidad(cur):
+    cur.execute(
+        "CREATE TABLE IF NOT EXISTS data_quality ("
+        " id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,"
+        " ts DATETIME NOT NULL,"
+        " check_nombre VARCHAR(60) NOT NULL,"
+        " alcance VARCHAR(120),"
+        " estado VARCHAR(10) NOT NULL,"
+        " detalle VARCHAR(255),"
+        " n_afectados INT NOT NULL DEFAULT 0)"
+    )
+
+
+def validar_calidad(cur, conn):
+    """Corre checks de calidad sobre los datos ya ingeridos y registra
+    cada resultado en `data_quality` (ok/warn/fail). Solo reporta:
+    nunca interrumpe el pipeline."""
+    crear_tabla_calidad(cur)
+    stats = {"checks": 0, "warn": 0, "fail": 0}
+
+    def check(nombre, alcance, estado, detalle, n):
+        stats["checks"] += 1
+        stats[estado] = stats.get(estado, 0) + 1
+        cur.execute(
+            "INSERT INTO data_quality (ts, check_nombre, alcance, estado,"
+            " detalle, n_afectados) VALUES (NOW(), %s, %s, %s, %s, %s)",
+            (nombre, alcance, estado, detalle[:255], n),
+        )
+        log_fn = log.warning if estado != "ok" else log.info
+        log_fn("calidad %-17s %-4s %-28s %s", nombre, estado,
+               alcance, detalle)
+
+    # Nulos en columnas clave
+    for tabla, col in (("rendimientos", "rendimiento_pct"),
+                       ("comisiones", "comision_pct"),
+                       ("afores", "codigo"), ("siefores", "slug")):
+        cur.execute(f"SELECT COUNT(*) FROM {tabla} WHERE {col} IS NULL")
+        n = cur.fetchone()[0]
+        check("nulos", f"{tabla}.{col}", "fail" if n else "ok",
+              f"{n} valores nulos", n)
+
+    # Completitud: filas por (plazo, fecha) vs maximo observado del plazo
+    cur.execute(
+        "SELECT plazo, MAX(c) mx FROM ("
+        " SELECT plazo, fecha, COUNT(*) c FROM rendimientos"
+        " GROUP BY plazo, fecha) t GROUP BY plazo")
+    maximos = dict(cur.fetchall())
+    cur.execute(
+        "SELECT plazo, fecha, COUNT(*) c FROM rendimientos"
+        " GROUP BY plazo, fecha ORDER BY plazo, fecha")
+    incompletos = {}
+    for plazo, fecha, c in cur.fetchall():
+        if c < maximos[plazo]:
+            incompletos.setdefault(plazo, []).append(fecha.strftime("%Y-%m"))
+    for plazo, mx in maximos.items():
+        fechas = incompletos.get(plazo, [])
+        if fechas:
+            check("completitud_grupo", f"rendimientos/{plazo}", "warn",
+                  f"{len(fechas)} cortes incompletos "
+                  f"({fechas[0]}...{fechas[-1]})", len(fechas))
+        else:
+            check("completitud_grupo", f"rendimientos/{plazo}", "ok",
+                  "todos los cortes completos", 0)
+
+    # Cortes por serie (siefore, plazo) vs maximo del plazo
+    cur.execute(
+        "SELECT plazo, MAX(c) mx FROM ("
+        " SELECT siefore_slug, plazo, COUNT(DISTINCT fecha) c"
+        " FROM rendimientos GROUP BY siefore_slug, plazo) t"
+        " GROUP BY plazo")
+    max_serie = dict(cur.fetchall())
+    cur.execute(
+        "SELECT siefore_slug, plazo, COUNT(DISTINCT fecha) c"
+        " FROM rendimientos GROUP BY siefore_slug, plazo")
+    cortos = [(s, p, c) for s, p, c in cur.fetchall()
+              if c < max_serie[p]]
+    for sief, plazo, c in cortos:
+        check("cortes_serie", f"{sief}/{plazo}", "warn",
+              f"{c}/{max_serie[plazo]} cortes", max_serie[plazo] - c)
+    if not cortos:
+        check("cortes_serie", "rendimientos", "ok",
+              "todas las series completas", 0)
+
+    # Rangos validos y formato de fecha
+    reglas = [
+        ("comisiones", "comision_pct NOT BETWEEN 0 AND 10"),
+        ("rendimientos", "rendimiento_pct NOT BETWEEN -100 AND 100"),
+        ("comisiones", "DAY(fecha) <> 1"),
+        ("rendimientos", "DAY(fecha) <> 1"),
+    ]
+    for tabla, cond in reglas:
+        cur.execute(f"SELECT COUNT(*) FROM {tabla} WHERE {cond}")
+        n = cur.fetchone()[0]
+        check("rango_valores", f"{tabla}: {cond}", "fail" if n else "ok",
+              f"{n} filas fuera de regla", n)
+
+    # Integridad referencial logica
+    refs = [
+        ("rendimientos.afore_codigo",
+         "rendimientos r LEFT JOIN afores a"
+         " ON a.codigo = r.afore_codigo WHERE a.codigo IS NULL"),
+        ("rendimientos.siefore_slug",
+         "rendimientos r LEFT JOIN siefores s"
+         " ON s.slug = r.siefore_slug WHERE s.slug IS NULL"),
+        ("comisiones.afore_codigo",
+         "comisiones c LEFT JOIN afores a"
+         " ON a.codigo = c.afore_codigo WHERE a.codigo IS NULL"),
+    ]
+    for alcance, join in refs:
+        cur.execute(f"SELECT COUNT(*) FROM {join}")
+        n = cur.fetchone()[0]
+        check("integridad", alcance, "fail" if n else "ok",
+              f"{n} filas huerfanas", n)
+
+    # Duplicados por llave natural
+    naturales = [
+        ("rendimientos", "afore_codigo, siefore_slug, plazo, fecha"),
+        ("comisiones", "afore_codigo, fecha"),
+        ("afores", "codigo"), ("siefores", "slug"),
+    ]
+    for tabla, cols in naturales:
+        cur.execute(
+            f"SELECT COUNT(*) - COUNT(DISTINCT {cols}) FROM {tabla}")
+        n = cur.fetchone()[0]
+        check("duplicados", tabla, "fail" if n else "ok",
+              f"{n} duplicados", n)
+
+    # Frescura: rezago del ultimo dato vs mes actual
+    hoy = date.today()
+    for tabla, col in (("rendimientos", "fecha"), ("comisiones", "fecha")):
+        cur.execute(f"SELECT MAX({col}) FROM {tabla}")
+        mx = cur.fetchone()[0]
+        rezago = (hoy.year * 12 + hoy.month) - (mx.year * 12 + mx.month)
+        check("frescura", tabla, "warn" if rezago > 2 else "ok",
+              f"ultimo dato {mx:%Y-%m}, rezago {rezago} meses", rezago)
+
+    registrar_log(
+        cur, "calidad",
+        f"checks={stats['checks']} warns={stats.get('warn', 0)}"
+        f" fails={stats.get('fail', 0)}",
+        stats["checks"],
+    )
+    conn.commit()
+    log.info("validacion de calidad: %d checks, %d warns, %d fails",
+             stats["checks"], stats.get("warn", 0),
+             stats.get("fail", 0))
+
+
 def ciclo():
     conn = conectar()
     try:
@@ -267,6 +415,12 @@ def ciclo():
         except Exception as e:
             log.exception("Fallo ingesta de rendimientos")
             registrar_log(cur, "rendimientos", f"error: {e}", 0)
+            conn.commit()
+        try:
+            validar_calidad(cur, conn)
+        except Exception as e:
+            log.exception("Fallo validacion de calidad")
+            registrar_log(cur, "calidad", f"error: {e}", 0)
             conn.commit()
     finally:
         conn.close()

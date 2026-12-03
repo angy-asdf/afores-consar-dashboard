@@ -16,3 +16,4 @@ fetch_log,~10 por ciclo,Bitacora de ejecucion del pipeline (auditoria)
 model_runs,1 por ejecucion,Metadata de cada experimento de clasificacion
 model_eval,2 por ejecucion,Metricas por modelo dentro de cada run
 predicciones,~270 por modelo y ejecucion,Pronostico a 3 meses del ultimo corte
+data_quality,~24 por ciclo,Resultados de las validaciones de calidad (estado por check)

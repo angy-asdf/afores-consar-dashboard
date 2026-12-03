@@ -20,6 +20,7 @@ Conteos actuales (dic-2026):
 | model_runs | 1/ejecución | Metadata de cada experimento de clasificación |
 | model_eval | 2/ejecución | Métricas por modelo dentro de cada run |
 | predicciones | ~270/modelo/ejecución | Pronóstico a 3 meses del último corte |
+| data_quality | ~24/ciclo | Resultados de las validaciones de calidad |
 
 ---
 
@@ -179,7 +180,28 @@ Pronóstico por AFORE del corte más reciente — la aplicación del modelo.
 | prob_intermedio | DOUBLE | | Probabilidad de la clase | `0.21` |
 | prob_superior | DOUBLE | | Probabilidad de la clase | `0.70` |
 
-## Relaciones
+### Tabla `data_quality`
+
+Resultados de la validación de calidad que corre el pipeline al final de
+cada ciclo de ingesta (la crea `fetch_data.py` con
+`CREATE TABLE IF NOT EXISTS`, igual que las tablas del modelo). Un
+renglón por check; `estado` es `ok`, `warn` o `fail` — solo se registra,
+nunca bloquea la ingesta.
+
+| Columna | Tipo | Llave | Descripción | Ejemplo |
+|---|---|---|---|---|
+| id | BIGINT UNSIGNED | PK AUTO_INCREMENT | Consecutivo | 1 |
+| ts | DATETIME | | Momento del check | `2026-12-03 18:36:09` |
+| check_nombre | VARCHAR(60) | | Tipo de validación: `nulos`, `completitud_grupo`, `cortes_serie`, `rango_valores`, `integridad`, `duplicados`, `frescura` | `cortes_serie` |
+| alcance | VARCHAR(120) | | Tabla o grupo evaluado | `sb 95-99/12_meses` |
+| estado | VARCHAR(10) | | `ok`, `warn` o `fail` | `warn` |
+| detalle | VARCHAR(255) | | Descripción del hallazgo | `17/25 cortes` |
+| n_afectados | INT | | Filas/grupos/cortes afectados | `8` |
+
+Hallazgos esperados con los datos actuales: `sb 95-99` tiene 17/25
+cortes (empezó a reportar en 2024-08 en la API) → `warn` en
+`cortes_serie` y `completitud_grupo`; `frescura` marca `warn` por el
+rezago propio de la publicación de la API.
 
 - `comisiones.afore_codigo → afores.codigo` (N:1)
 - `rendimientos.afore_codigo → afores.codigo` (N:1)

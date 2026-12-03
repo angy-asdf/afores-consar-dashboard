@@ -95,3 +95,6 @@ capturar interacciones no lineales (p. ej. momentum × posición).
   reducen ligeramente el dataset sin sesgarlo.
 - El dataset es chico (~22 cortes útiles por serie): las métricas tienen
   varianza; comparar contra baseline, no contra 100%.
+- La calidad de los datos de entrada se valida automáticamente al final
+  de cada ciclo de ingesta (checks registrados en la tabla
+  `data_quality`): nulos, completitud, integridad, rangos y frescura.

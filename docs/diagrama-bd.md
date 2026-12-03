@@ -37,9 +37,18 @@ erDiagram
     fetch_log {
         BIGINT id PK "auto_increment"
         DATETIME ts
-        VARCHAR componente "afores|comisiones|rendimientos"
+        VARCHAR componente "afores|comisiones|rendimientos|calidad"
         VARCHAR detalle
         INT filas
+    }
+    data_quality {
+        BIGINT id PK "auto_increment"
+        DATETIME ts
+        VARCHAR check_nombre "nulos|completitud|cortes|rangos|integridad|duplicados|frescura"
+        VARCHAR alcance "tabla o grupo"
+        VARCHAR estado "ok|warn|fail"
+        VARCHAR detalle
+        INT n_afectados
     }
     model_runs {
         BIGINT run_id PK "auto_increment"
@@ -92,6 +101,10 @@ erDiagram
   de todas las AFOREs por mes y plazo.
 - **fetch_log**: tabla independiente de auditoría del pipeline; no tiene
   relaciones, solo registra cuándo y cuánto escribió cada componente.
+- **data_quality**: tabla independiente de validación; un renglón por
+  check de calidad al final de cada ciclo de ingesta
+  (`ok`/`warn`/`fail`). La crea `fetch_data.py` con
+  `CREATE TABLE IF NOT EXISTS`.
 - **model_runs → model_eval / predicciones** (1:N): cada ejecución del
   servicio `model` genera un `run_id` que liga los resultados de ambos
   clasificadores y el pronóstico del último corte. `predicciones`
