@@ -158,3 +158,20 @@ def test_artefactos_existen_en_volumen():
         capture_output=True, text=True, check=True,
     ).stdout
     assert "run_" in out and ".joblib" in out
+
+
+def test_consumidor_reproduce_predicciones_batch():
+    """Un consumidor que solo carga el .joblib debe reproducir las
+    predicciones persistidas por el batch (mismo resultado, mismo
+    camino)."""
+    out = subprocess.run(
+        COMPOSE + [
+            "run", "--rm", "--no-deps",
+            "-v", "./tests:/tests:ro",
+            "--entrypoint", "python",
+            "model", "/tests/integration/repro_check.py",
+        ],
+        capture_output=True, text=True,
+    )
+    assert out.returncode == 0, out.stdout + out.stderr
+    assert "REPRODUCIBILIDAD OK" in out.stdout

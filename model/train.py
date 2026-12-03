@@ -190,6 +190,26 @@ def matriz_features(df, medianas=None):
     return X, medianas
 
 
+def empaquetar(modelo, medianas, columnas, meta):
+    """Artefacto self-contained: todo lo necesario para transformar una
+    observacion cruda (salida de construir_dataset) y obtener la misma
+    prediccion en cualquier consumidor — batch, API o scripts."""
+    return {
+        "modelo": modelo,
+        "medianas": medianas,
+        "columnas": list(columnas),
+        "meta": meta,
+    }
+
+
+def predecir(bundle, df):
+    """Unico camino de inferencia: features con las medianas del
+    bundle, alinear columnas, predict + predict_proba."""
+    X, _ = matriz_features(df, bundle["medianas"])
+    X = X.reindex(columns=bundle["columnas"], fill_value=0)
+    return bundle["modelo"].predict(X), bundle["modelo"].predict_proba(X)
+
+
 def modelos():
     return {
         "logreg_multinomial": (
@@ -262,13 +282,16 @@ def main():
         run_id = cur.lastrowid
         conn.commit()
 
-        X_pro, _ = matriz_features(prospecto, medianas)
-        X_pro = X_pro.reindex(columns=X_tr.columns, fill_value=0)
         os.makedirs(ARTIFACTS, exist_ok=True)
         for nombre, (modelo, hiper) in modelos().items():
             modelo.fit(X_tr, y_tr)
             ruta = f"{ARTIFACTS}/run_{run_id}_{nombre}.joblib"
-            joblib.dump(modelo, ruta)
+            bundle = empaquetar(
+                modelo, medianas, X_tr.columns,
+                {"run_id": int(run_id), "modelo": nombre,
+                 "plazos": PLAZOS, "horizonte": HORIZONTE,
+                 "seed": SEED, "clases": CLASES})
+            joblib.dump(bundle, ruta)
             pred = modelo.predict(X_te)
             f1_c = f1_score(y_te, pred, labels=CLASES,
                             average=None, zero_division=0)
@@ -296,12 +319,12 @@ def main():
             )
 
             if len(prospecto):
-                probas = modelo.predict_proba(X_pro)
+                clases_pro, probas = predecir(bundle, prospecto)
                 orden = list(modelo.classes_)
                 filas = [
                     (run_id, nombre, r.afore_codigo, r.siefore_slug,
                      r.plazo, r.fecha.date(),
-                     CLASES[int(np.argmax(probas[i]))],
+                     str(clases_pro[i]),
                      float(probas[i][orden.index("inferior")]),
                      float(probas[i][orden.index("intermedio")]),
                      float(probas[i][orden.index("superior")]))

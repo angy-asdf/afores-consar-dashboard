@@ -75,11 +75,18 @@ Cada ejecución crea un `run_id` que liga todo el experimento:
   clase y matriz de confusión (JSON).
 - `predicciones`: por modelo y AFORE — clase predicha y probabilidades
   para el corte más reciente (el pronóstico a 3 meses).
-- **Artefactos**: el objeto entrenado se serializa con `joblib` en el
-  volumen `model_artifacts`
-  (`/app/artifacts/run_{run_id}_{modelo}.joblib`);
+- **Artefactos**: cada modelo se serializa con `joblib` en el volumen
+  `model_artifacts` (`/app/artifacts/run_{run_id}_{modelo}.joblib`);
   `model_eval.artifact_path` liga cada métrica con su archivo — el
   "model store" del pipeline.
+- **El artefacto es self-contained** (bundle): `{modelo, medianas,
+  columnas, meta}` — el estimador entrenado, las medianas de imputación
+  fit en train, el orden de columnas de features y la metadata del run.
+  Cualquier consumidor (batch, API, script) que cargue el bundle y use
+  `predecir()` obtiene la **misma predicción** para la misma
+  observación; el batch consume su propio bundle al escribir
+  `predicciones`. Artefactos de runs anteriores al bundle (estimador
+  pelado) son formato legacy.
 
 Re-ejecutar: `docker compose run --rm model` (cada corrida genera un
 `run_id` nuevo, no sobreescribe).

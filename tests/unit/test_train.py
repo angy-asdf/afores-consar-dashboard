@@ -3,6 +3,8 @@
 import sys
 from pathlib import Path
 
+import joblib
+import numpy as np
 import pandas as pd
 import pytest
 
@@ -96,3 +98,31 @@ def test_matriz_features_fit_solo_en_train():
     X_cruda = pd.get_dummies(train[tr.NUM_FEATS + tr.GRUPO],
                            columns=tr.GRUPO, dtype=float)
     pd.testing.assert_series_equal(medianas, X_cruda[tr.NUM_FEATS].median())
+
+
+def test_bundle_reproduce_predicciones(tmp_path):
+    """Roundtrip del artefacto: dump -> load -> predecir produce las
+    mismas clases y probabilidades (contrato batch == consumidor)."""
+    from sklearn.ensemble import RandomForestClassifier
+
+    df = _datos()
+    etiquetado = df.dropna(subset=["clase"]).copy()
+    prospecto = df[df.clase.isna()].copy()
+    fechas = sorted(etiquetado.fecha.unique())
+    train = etiquetado[etiquetado.fecha <= fechas[3]]
+    X_tr, medianas = tr.matriz_features(train)
+
+    modelo = RandomForestClassifier(n_estimators=10, random_state=0)
+    modelo.fit(X_tr, train.clase.astype(str))
+    bundle = tr.empaquetar(
+        modelo, medianas, X_tr.columns, {"modelo": "rf_test"})
+
+    ruta = tmp_path / "bundle.joblib"
+    joblib.dump(bundle, ruta)
+    recargado = joblib.load(ruta)
+
+    assert set(recargado) == {"modelo", "medianas", "columnas", "meta"}
+    c1, p1 = tr.predecir(bundle, prospecto)
+    c2, p2 = tr.predecir(recargado, prospecto)
+    assert list(c1) == list(c2)
+    np.testing.assert_allclose(p1, p2)
