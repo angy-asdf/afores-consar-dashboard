@@ -34,7 +34,7 @@ log = logging.getLogger("model")
 
 
 def conectar():
-    return mysql.connector.connect(
+    conn = mysql.connector.connect(
         host=os.environ["DB_HOST"],
         port=int(os.environ.get("DB_PORT", "3306")),
         user=os.environ["DB_USER"],
@@ -42,21 +42,29 @@ def conectar():
         database=os.environ["DB_NAME"],
         connection_timeout=10,
     )
+    conn.autocommit = True
+    return conn
 
 
 def esperar_datos(conn):
-    """Espera a que el ingestor haya poblado `rendimientos` (máx ESPERA_MAX_S)."""
+    """Espera a que el ingestor haya completado un ciclo (componente
+    'calidad' en fetch_log) con datos en `rendimientos` (máx ESPERA_MAX_S)."""
     esperado = 0
     while esperado < ESPERA_MAX_S:
         with conn.cursor() as cur:
+            cur.execute(
+                "SELECT COUNT(*) FROM fetch_log"
+                " WHERE componente = 'calidad'"
+            )
+            ciclo_ok = cur.fetchone()[0] > 0
             cur.execute("SELECT COUNT(*) FROM rendimientos")
             n = cur.fetchone()[0]
-        if n > 0:
-            log.info("rendimientos con %d filas, iniciando", n)
+        if ciclo_ok and n > 0:
+            log.info("ciclo de ingesta completo (%d filas), iniciando", n)
             return
         time.sleep(10)
         esperado += 10
-    raise RuntimeError("Timeout esperando datos en `rendimientos`")
+    raise RuntimeError("Timeout esperando ciclo de ingesta completo")
 
 
 def crear_tablas(conn):
