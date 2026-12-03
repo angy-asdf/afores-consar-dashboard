@@ -107,7 +107,10 @@ docker compose exec mysql mysql -u dash_user -p afores \
 
 (Contraseña: la `MYSQL_PASSWORD` de `.env`.)
 
-Resultados del modelo (después de que `model` terminó su ejecución):
+Resultados del modelo (después de que `model` terminó su ejecución): la
+pestaña **"Modelo"** del dashboard muestra el selector de experimento,
+comparación de métricas, matriz de confusión y predicciones del último
+corte. Por SQL:
 
 ```bash
 docker compose exec mysql mysql -u dash_user -p afores \

@@ -84,6 +84,12 @@ Cada ejecución crea un `run_id` que liga todo el experimento:
 Re-ejecutar: `docker compose run --rm model` (cada corrida genera un
 `run_id` nuevo, no sobreescribe).
 
+Los resultados se visualizan en la pestaña **"Modelo"** del dashboard:
+selector de experimento, comparación de métricas por modelo, matriz de
+confusión del test y tabla de predicciones del último corte con
+probabilidades por clase (lee las tablas anteriores; no carga los
+`.joblib`).
+
 ## 5. Resultado de referencia (run_id=1, dic-2026)
 
 Dataset: 5 970 muestras · train 4 890 (≤2025-06) · test 1 080

@@ -1,3 +1,4 @@
+import json
 import logging
 import os
 from datetime import datetime
@@ -39,6 +40,7 @@ SIEFORE_LABELS = {
 
 FILTRO = {"display": "inline-block", "marginRight": "24px",
           "verticalAlign": "top", "minWidth": "260px"}
+AYUDA = {"color": "#555", "fontSize": "14px", "maxWidth": "900px"}
 
 app.layout = html.Div([
     html.H1("AFOREs: comisiones y rendimientos"),
@@ -145,6 +147,103 @@ app.layout = html.Div([
                      "backgroundColor": "#fafafa"}
                 ],
             ),
+        ]),
+        dcc.Tab(label="Modelo", children=[
+            html.Div([
+                html.Div([
+                    html.Label("Experimento"),
+                    dcc.Dropdown(id="f-run", clearable=False),
+                ], style={**FILTRO, "minWidth": "220px"}),
+                html.Div([
+                    html.Label("Modelo"),
+                    dcc.Dropdown(
+                        id="f-modelo", clearable=False,
+                        options=[
+                            {"label": "Random Forest",
+                             "value": "random_forest"},
+                            {"label": "Regresión logística",
+                             "value": "logreg_multinomial"},
+                        ], value="random_forest"),
+                ], style={**FILTRO, "minWidth": "220px"}),
+                html.Div([
+                    html.Label("SIEFORE"),
+                    dcc.Dropdown(id="f-siefore-modelo", clearable=False),
+                ], style={**FILTRO, "minWidth": "300px"}),
+            ], style={"margin": "16px 0"}),
+            html.P(
+                "El modelo clasifica el rendimiento futuro relativo de"
+                " cada AFORE: dentro de cada SIEFORE y plazo promedia"
+                " los siguientes 3 cortes mensuales y la ubica en"
+                " terciles (superior / intermedio / inferior). Se"
+                " evalúa con un corte temporal: entrena con el pasado"
+                " y se prueba con los cortes más recientes.",
+                style=AYUDA),
+            html.P(id="modelo-nota"),
+            html.H3("Predicciones a 3 meses del último corte",
+                    style={"marginTop": "24px"}),
+            html.P(
+                "Pronóstico sobre el último corte publicado por la API:"
+                " qué posición relativa tendrá cada AFORE en los"
+                " próximos 3 meses.",
+                style=AYUDA),
+            html.P(
+                "Las columnas Prob. son la confianza del modelo: qué"
+                " tan seguro está de que la AFORE caerá en ese tercil."
+                " Las tres suman 100% y la clase predicha es la de"
+                " mayor probabilidad. Ej.: Prob. superior 89% = el"
+                " modelo estima 89% de probabilidad de que quede en el"
+                " tercio superior — es la mejor candidata.",
+                style=AYUDA),
+            dash_table.DataTable(
+                id="tabla-predicciones",
+                columns=[
+                    {"name": "SIEFORE", "id": "siefore"},
+                    {"name": "AFORE", "id": "afore"},
+                    {"name": "Plazo", "id": "plazo"},
+                    {"name": "Clase predicha", "id": "clase"},
+                    {"name": "Prob. inferior", "id": "p_inf"},
+                    {"name": "Prob. intermedio", "id": "p_int"},
+                    {"name": "Prob. superior", "id": "p_sup"},
+                ],
+                data=[],
+                style_table={"maxWidth": "960px"},
+                style_header={"fontWeight": "bold",
+                              "backgroundColor": "#f0f0f0"},
+                style_cell={"textAlign": "left", "padding": "6px",
+                            "fontFamily": "Arial, sans-serif"},
+                style_data_conditional=[
+                    {"if": {"row_index": "odd"},
+                     "backgroundColor": "#fafafa"},
+                    {"if": {"filter_query": "{clase} = 'superior'"},
+                     "backgroundColor": "#e8f5e9"},
+                    {"if": {"filter_query": "{clase} = 'inferior'"},
+                     "backgroundColor": "#ffebee"},
+                ],
+            ),
+            html.H3("Desempeño del experimento",
+                    style={"marginTop": "32px"}),
+            html.P(
+                "Estas métricas corresponden a la evaluación del"
+                " experimento seleccionado: no cambian con la SIEFORE"
+                " del filtro. Solo cambian al elegir otro run (la"
+                " matriz de confusión además depende del modelo"
+                " elegido).",
+                style=AYUDA),
+            html.P(
+                "Comparación de los dos modelos sobre el corte de test"
+                " (datos posteriores al split). Accuracy = aciertos"
+                " totales; balanced = promedio por clase; F1 macro ="
+                " equilibrio entre precisión y recall. Predecir al"
+                " azar rondaría ~0.33.",
+                style=AYUDA),
+            dcc.Graph(id="grafica-modelo-metricas"),
+            html.P(
+                "Cómo leerla: filas = clase real, columnas = lo que"
+                " predijo el modelo. La diagonal concentra los"
+                " aciertos; las celdas fuera de ella muestran entre"
+                " qué clases se confunde.",
+                style=AYUDA),
+            dcc.Graph(id="grafica-modelo-confusion"),
         ]),
     ]),
     html.P(id="estado"),
@@ -416,6 +515,146 @@ def tabla_resumen(prioridad, _):
         nota_s = (f"Datos a {ultima_fecha:%Y-%m} · ganadora por mayor"
                   f" {desc[criterio]} (desempate: mayor {desc[otro]}).")
     return filas_com, nota_com, filas_s, nota_s
+
+
+CLASES_ORDEN = ["inferior", "intermedio", "superior"]
+MODELO_LABELS = {
+    "random_forest": "Random Forest",
+    "logreg_multinomial": "Regresión logística",
+}
+
+
+def _ordenar_siefores(slugs):
+    orden = {s: i for i, s in enumerate(ORDEN_SIEFORES)}
+    return [
+        {"label": SIEFORE_LABELS.get(s, s), "value": s}
+        for s in sorted(slugs, key=lambda s: orden.get(s, len(orden)))
+    ]
+
+
+@app.callback(
+    Output("f-run", "options"), Output("f-run", "value"),
+    Output("f-siefore-modelo", "options"),
+    Output("f-siefore-modelo", "value"),
+    Input("reloj", "n_intervals"),
+    State("f-run", "value"), State("f-siefore-modelo", "value"),
+)
+def actualizar_modelo_catalogos(_, run, sief):
+    try:
+        runs = consultar_df(
+            "SELECT run_id, ts FROM model_runs ORDER BY run_id DESC")
+        sief_df = consultar_df(
+            "SELECT DISTINCT siefore_slug FROM predicciones")
+    except mysql.connector.Error:
+        logging.exception("No se pudo consultar MySQL")
+        return [], run, [], sief
+    opts_r = [] if runs.empty else [
+        {"label": f"run {r.run_id} · {r.ts:%Y-%m-%d %H:%M}",
+         "value": int(r.run_id)}
+        for r in runs.itertuples()
+    ]
+    opts_s = [] if sief_df.empty else _ordenar_siefores(
+        list(sief_df.siefore_slug))
+    val_run = (run if run in {o["value"] for o in opts_r}
+               else (opts_r[0]["value"] if opts_r else None))
+    val_s = (sief if sief in {o["value"] for o in opts_s}
+             else (opts_s[0]["value"] if opts_s else None))
+    return opts_r, val_run, opts_s, val_s
+
+
+@app.callback(
+    Output("grafica-modelo-metricas", "figure"),
+    Output("grafica-modelo-confusion", "figure"),
+    Output("tabla-predicciones", "data"),
+    Output("modelo-nota", "children"),
+    Input("f-run", "value"), Input("f-modelo", "value"),
+    Input("f-siefore-modelo", "value"),
+    Input("reloj", "n_intervals"),
+)
+def actualizar_modelo(run, modelo, siefore, _):
+    vacia = figura_vacia(
+        "Sin resultados del modelo. Ejecuta:"
+        " docker compose run --rm model")
+    if run is None:
+        return vacia, vacia, [], "Aún no hay experimentos registrados."
+    try:
+        ev = consultar_df(
+            "SELECT modelo, accuracy, balanced_accuracy, f1_macro,"
+            " matriz_confusion FROM model_eval WHERE run_id = %s", (run,))
+        meta = consultar_df(
+            "SELECT ts, fecha_min, fecha_max, split_fecha, n_train,"
+            " n_test, horizonte_meses FROM model_runs WHERE run_id = %s",
+            (run,))
+        pred = consultar_df(
+            "SELECT p.siefore_slug, a.nombre_corto, p.plazo, p.fecha_corte,"
+            " p.clase_predicha, p.prob_inferior, p.prob_intermedio,"
+            " p.prob_superior"
+            " FROM predicciones p JOIN afores a"
+            " ON a.codigo = p.afore_codigo"
+            " WHERE p.run_id = %s AND p.modelo = %s",
+            (run, modelo))
+    except mysql.connector.Error:
+        logging.exception("No se pudo consultar MySQL")
+        err = figura_error()
+        return err, err, [], "Conexión no disponible."
+
+    if ev.empty:
+        return vacia, vacia, [], "Sin métricas para este run."
+
+    metricas = ev.melt(
+        id_vars="modelo",
+        value_vars=["accuracy", "balanced_accuracy", "f1_macro"],
+        var_name="metrica", value_name="valor")
+    metricas["metrica"] = metricas.metrica.map(
+        {"accuracy": "Accuracy", "balanced_accuracy": "Balanced acc",
+         "f1_macro": "F1 macro"})
+    metricas["modelo"] = metricas.modelo.map(
+        lambda m: MODELO_LABELS.get(m, m))
+    met = px.bar(
+        metricas, x="metrica", y="valor", color="modelo",
+        barmode="group", text="valor",
+        title=f"Desempeño en el corte de test — run {run}",
+        labels={"valor": "", "metrica": "", "modelo": "Modelo"})
+    met.update_traces(texttemplate="%{text:.3f}", textposition="outside")
+    met.update_layout(template="plotly_white", yaxis={"range": [0, 1.05]})
+
+    fila = ev[ev.modelo == modelo]
+    if fila.empty or not isinstance(fila.matriz_confusion.iloc[0], str):
+        conf = figura_vacia("Sin matriz de confusión para este modelo.")
+    else:
+        cm = json.loads(fila.matriz_confusion.iloc[0])
+        conf = px.imshow(
+            cm, x=CLASES_ORDEN, y=CLASES_ORDEN, text_auto=True,
+            color_continuous_scale="Blues",
+            title=f"Matriz de confusión en test —"
+                  f" {MODELO_LABELS.get(modelo, modelo)}",
+            labels={"x": "Predicha", "y": "Real", "color": "n"})
+        conf.update_layout(template="plotly_white")
+
+    dff = pred if not siefore else pred[pred.siefore_slug == siefore]
+    dff = dff.sort_values("prob_superior", ascending=False)
+    filas_p = [
+        {"siefore": SIEFORE_LABELS.get(r.siefore_slug, r.siefore_slug),
+         "afore": r.nombre_corto,
+         "plazo": PLAZO_LABELS.get(r.plazo, r.plazo),
+         "clase": r.clase_predicha,
+         "p_inf": f"{r.prob_inferior:.0%}",
+         "p_int": f"{r.prob_intermedio:.0%}",
+         "p_sup": f"{r.prob_superior:.0%}"}
+        for r in dff.itertuples()
+    ]
+
+    if meta.empty:
+        nota = f"run {run}"
+    else:
+        m = meta.iloc[0]
+        nota = (f"run {run} · entrenado {m.ts:%Y-%m-%d %H:%M} · datos"
+                f" {m.fecha_min} a {m.fecha_max} · split ≤ {m.split_fecha}"
+                f" · train {m.n_train} / test {m.n_test} · horizonte"
+                f" {m.horizonte_meses} meses ·"
+                f" predicciones al corte"
+                f" {pred.fecha_corte.max() if not pred.empty else 'n/a'}")
+    return met, conf, filas_p, nota
 
 
 if __name__ == "__main__":
