@@ -3,6 +3,7 @@ import logging
 import os
 import time
 
+import joblib
 import mysql.connector
 import numpy as np
 import pandas as pd
@@ -20,6 +21,7 @@ MIN_CORTES_FUTUROS = 2
 FRACCION_TRAIN = float(os.environ.get("MODEL_FRACCION_TRAIN", "0.8"))
 SEED = int(os.environ.get("MODEL_SEED", "42"))
 ESPERA_MAX_S = int(os.environ.get("MODEL_ESPERA_MAX_S", "300"))
+ARTIFACTS = os.environ.get("MODEL_ARTIFACTS", "/app/artifacts")
 
 CLASES = ["inferior", "intermedio", "superior"]
 GRUPO = ["siefore_slug", "plazo"]
@@ -76,6 +78,7 @@ def crear_tablas(conn):
             accuracy DOUBLE, balanced_accuracy DOUBLE, f1_macro DOUBLE,
             f1_por_clase TEXT, matriz_confusion TEXT,
             n_train INT, n_test INT,
+            artifact_path VARCHAR(255),
             INDEX idx_run (run_id)
         )""",
         """CREATE TABLE IF NOT EXISTS predicciones (
@@ -95,6 +98,12 @@ def crear_tablas(conn):
     with conn.cursor() as cur:
         for stmt in ddl:
             cur.execute(stmt)
+        try:
+            cur.execute(
+                "ALTER TABLE model_eval"
+                " ADD COLUMN artifact_path VARCHAR(255)")
+        except mysql.connector.Error:
+            pass  # la columna ya existe (bases anteriores)
     conn.commit()
 
 
@@ -132,6 +141,7 @@ def construir_dataset(rend, com):
     df["delta_1m"] = df.rend_t - r_lag1
     df["mm3"] = pd.concat(
         [df.rend_t, r_lag1, r_lag2], axis=1).mean(axis=1, skipna=False)
+    df["sin_historia"] = df.mm3.isna().astype(float)
 
     # Futuro: promedio de los HORIZONTE cortes siguientes consecutivos
     fut = []
@@ -153,15 +163,23 @@ def construir_dataset(rend, com):
     )
 
     df = df.merge(com, on=["afore_codigo", "fecha"], how="left")
-    df["comision_pct"] = df.comision_pct.fillna(df.comision_pct.median())
     return df.drop(columns=["_m"])
 
 
-def matriz_features(df):
-    feats = ["rend_t", "rend_t1", "delta_1m", "mm3", "rel_actual",
-             "rank_actual", "comision_pct"]
-    X = pd.get_dummies(df[feats + GRUPO], columns=GRUPO, dtype=float)
-    return X.fillna(0)
+NUM_FEATS = ["rend_t", "rend_t1", "delta_1m", "mm3", "rel_actual",
+             "rank_actual", "comision_pct", "sin_historia"]
+
+
+def matriz_features(df, medianas=None):
+    """Matriz de features. Con medianas=None (llamada de train) calcula
+    la mediana de cada feature numerica (fit) y la devuelve; con medianas
+    dadas solo las aplica (transform en test/prospecto) — la imputacion
+    nunca usa datos fuera del conjunto de entrenamiento."""
+    X = pd.get_dummies(df[NUM_FEATS + GRUPO], columns=GRUPO, dtype=float)
+    if medianas is None:
+        medianas = X[NUM_FEATS].median()
+    X[NUM_FEATS] = X[NUM_FEATS].fillna(medianas)
+    return X, medianas
 
 
 def modelos():
@@ -195,7 +213,7 @@ def main():
         df = construir_dataset(rend, com)
 
         etiquetado = df.dropna(subset=["clase"]).copy()
-        prospecto = df[df.clase.isna() & df.rend_t1.notna()].copy()
+        prospecto = df[df.clase.isna()].copy()
         prospecto = prospecto[
             prospecto.groupby(SERIE).fecha.transform("max")
             == prospecto.fecha
@@ -210,7 +228,8 @@ def main():
         corte = fechas[int(len(fechas) * FRACCION_TRAIN)]
         train = etiquetado[etiquetado.fecha <= corte]
         test = etiquetado[etiquetado.fecha > corte]
-        X_tr, X_te = matriz_features(train), matriz_features(test)
+        X_tr, medianas = matriz_features(train)
+        X_te, _ = matriz_features(test, medianas)
         X_te = X_te.reindex(columns=X_tr.columns, fill_value=0)
         y_tr = train.clase.astype(str)
         y_te = test.clase.astype(str)
@@ -235,10 +254,13 @@ def main():
         run_id = cur.lastrowid
         conn.commit()
 
-        X_pro = matriz_features(prospecto).reindex(
-            columns=X_tr.columns, fill_value=0)
+        X_pro, _ = matriz_features(prospecto, medianas)
+        X_pro = X_pro.reindex(columns=X_tr.columns, fill_value=0)
+        os.makedirs(ARTIFACTS, exist_ok=True)
         for nombre, (modelo, hiper) in modelos().items():
             modelo.fit(X_tr, y_tr)
+            ruta = f"{ARTIFACTS}/run_{run_id}_{nombre}.joblib"
+            joblib.dump(modelo, ruta)
             pred = modelo.predict(X_te)
             f1_c = f1_score(y_te, pred, labels=CLASES,
                             average=None, zero_division=0)
@@ -250,14 +272,14 @@ def main():
             cur.execute(
                 "INSERT INTO model_eval (run_id, modelo, hiperparametros,"
                 " accuracy, balanced_accuracy, f1_macro, f1_por_clase,"
-                " matriz_confusion, n_train, n_test)"
-                " VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)",
+                " matriz_confusion, n_train, n_test, artifact_path)"
+                " VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)",
                 (run_id, nombre, json.dumps(hiper), metricas["accuracy"],
                  metricas["balanced"], metricas["f1_macro"],
                  json.dumps(dict(zip(CLASES, f1_c.tolist()))),
                  json.dumps(confusion_matrix(
                      y_te, pred, labels=CLASES).tolist()),
-                 len(train), len(test)),
+                 len(train), len(test), ruta),
             )
             log.info(
                 "%-20s acc=%.3f bal_acc=%.3f f1_macro=%.3f",

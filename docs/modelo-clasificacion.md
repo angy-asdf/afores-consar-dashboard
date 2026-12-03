@@ -39,7 +39,15 @@ las últimas 3 fechas de cada serie no tienen objetivo y se usan como
 | `rel_actual` | `rend_t − media del grupo en t` (posición relativa actual) |
 | `rank_actual` | Percentil de `rend_t` dentro del grupo en `t` |
 | `comision_pct` | Comisión vigente de la AFORE en `t` |
+| `sin_historia` | 1 si el corte es el primero de la serie o sigue a un mes faltante (lags ausentes) |
 | `siefore_slug`, `plazo` | One-hot |
+
+Los valores ausentes de features (`rend_t1`, `delta_1m`, `mm3` en el
+primer corte de cada serie, `comision_pct` en cortes sin comisión
+publicada) se imputan con la **mediana ajustada solo sobre el
+conjunto de train** y aplicada a test/prospecto — sin fuga de
+información del test. `sin_historia` marca explícitamente esas filas
+en vez de disfrazar el faltante como un valor real.
 
 Plazos con historia: `12_meses`, `24_meses`, `36_meses` (`MODEL_PLAZOS`).
 `5_anios` se excluye (solo conserva el corte más reciente).
@@ -67,6 +75,11 @@ Cada ejecución crea un `run_id` que liga todo el experimento:
   clase y matriz de confusión (JSON).
 - `predicciones`: por modelo y AFORE — clase predicha y probabilidades
   para el corte más reciente (el pronóstico a 3 meses).
+- **Artefactos**: el objeto entrenado se serializa con `joblib` en el
+  volumen `model_artifacts`
+  (`/app/artifacts/run_{run_id}_{modelo}.joblib`);
+  `model_eval.artifact_path` liga cada métrica con su archivo — el
+  "model store" del pipeline.
 
 Re-ejecutar: `docker compose run --rm model` (cada corrida genera un
 `run_id` nuevo, no sobreescribe).
