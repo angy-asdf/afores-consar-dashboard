@@ -1,0 +1,14 @@
+# Tabla: model_eval — Metricas de cada modelo dentro de un run_id:
+# como fue evaluado y que resultados obtuvo.
+columna,tipo,llave,descripcion,ejemplo
+id,BIGINT UNSIGNED,PK AUTO_INCREMENT,Consecutivo,1
+run_id,BIGINT UNSIGNED,ref model_runs,Experimento al que pertenece,1
+modelo,VARCHAR(60),,Identificador del modelo,random_forest
+hiperparametros,TEXT,,JSON de hiperparametros,"{""max_depth"": 6}"
+accuracy,DOUBLE,,Exactitud en test,0.807
+balanced_accuracy,DOUBLE,,Exactitud balanceada por clase,0.801
+f1_macro,DOUBLE,,F1 promedio entre clases,0.801
+f1_por_clase,TEXT,,JSON {clase: f1},"{""superior"": 0.82}"
+matriz_confusion,TEXT,,JSON matriz orden inferior/intermedio/superior,"[[287,...],...]"
+n_train,INT,,Muestras de entrenamiento,4890
+n_test,INT,,Muestras de prueba,1080

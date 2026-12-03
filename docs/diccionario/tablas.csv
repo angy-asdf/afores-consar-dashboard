@@ -6,10 +6,13 @@
 #   comisiones.afore_codigo    -> afores.codigo
 #   rendimientos.afore_codigo  -> afores.codigo
 #   rendimientos.siefore_slug  -> siefores.slug
-# Conteos a oct-2026.
+# Conteos a dic-2026.
 tabla,filas,rol
 afores,11,Catalogo de administradoras de fondos para el retiro
 siefores,9,Catalogo de fondos generacionales (por anio de nacimiento)
 comisiones,2071,Serie mensual de comision por AFORE (2008-03 a 2025-06)
-rendimientos,4520,Snapshots mensuales de rendimiento neto por AFORE/SIEFORE/plazo
+rendimientos,6600,Snapshots mensuales de rendimiento neto por AFORE/SIEFORE/plazo
 fetch_log,~10 por ciclo,Bitacora de ejecucion del pipeline (auditoria)
+model_runs,1 por ejecucion,Metadata de cada experimento de clasificacion
+model_eval,2 por ejecucion,Metricas por modelo dentro de cada run
+predicciones,~270 por modelo y ejecucion,Pronostico a 3 meses del ultimo corte

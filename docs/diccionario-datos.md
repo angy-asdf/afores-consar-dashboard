@@ -8,15 +8,18 @@ naturales: re-correr la ingesta nunca duplica filas.
 Versión CSV equivalente de este documento: [`diccionario/`](diccionario/)
 (un archivo por tabla, con las descripciones en comentarios `#`).
 
-Conteos actuales (oct-2026):
+Conteos actuales (dic-2026):
 
 | Tabla | Filas | Rol |
 |---|---|---|
 | afores | 11 | Catálogo de administradoras |
 | siefores | 9 | Catálogo de fondos generacionales |
 | comisiones | 2 071 | Serie mensual de comisión por AFORE |
-| rendimientos | 4 520 | Snapshots mensuales de rendimiento neto |
+| rendimientos | 6 600 | Snapshots mensuales de rendimiento neto |
 | fetch_log | ~10/ciclo | Bitácora del pipeline |
+| model_runs | 1/ejecución | Metadata de cada experimento de clasificación |
+| model_eval | 2/ejecución | Métricas por modelo dentro de cada run |
+| predicciones | ~270/modelo/ejecución | Pronóstico a 3 meses del último corte |
 
 ---
 
@@ -114,6 +117,67 @@ Bitácora de ejecución del pipeline — evidencia de cada ciclo de ingesta.
 | componente | VARCHAR(40) | | Etapa del pipeline: `afores`, `comisiones`, `rendimientos` | `rendimientos` |
 | detalle | VARCHAR(255) | | Descripción / conteo de errores | `snapshots; errores=0` |
 | filas | INT | | Filas escritas en ese evento | `4520` |
+
+## Tablas del servicio `model`
+
+Las crea `model/train.py` con `CREATE TABLE IF NOT EXISTS` (no están en
+`01-init.sql`, que solo corre con el volumen vacío). Detalle del objetivo
+y la evaluación en [modelo-clasificacion.md](modelo-clasificacion.md).
+
+### Tabla `model_runs`
+
+Encabezado de cada experimento — qué se entrenó y con qué datos.
+
+| Columna | Tipo | Llave | Descripción | Ejemplo |
+|---|---|---|---|---|
+| run_id | BIGINT UNSIGNED | PK AUTO_INCREMENT | Identificador del experimento | 1 |
+| ts | DATETIME | | Momento de la ejecución | `2026-12-02 22:52:23` |
+| horizonte_meses | INT | | Meses futuros promediados en el objetivo | `3` |
+| plazos | VARCHAR(80) | | Plazos incluidos en el dataset | `12_meses,24_meses,36_meses` |
+| fecha_min | DATE | | Primer corte usado en train | `2023-12-01` |
+| fecha_max | DATE | | Último corte usado en test | `2025-09-01` |
+| split_fecha | DATE | | Corte límite train/test (temporal) | `2025-06-01` |
+| n_train | INT | | Muestras de entrenamiento | `4890` |
+| n_test | INT | | Muestras de prueba | `1080` |
+| features | TEXT | | Lista JSON de features del modelo | `["rend_t", ...]` |
+| seed | INT | | Semilla de aleatoriedad | `42` |
+
+### Tabla `model_eval`
+
+Métricas de cada modelo dentro de un `run_id` — cómo se evaluó y qué
+obtuvo.
+
+| Columna | Tipo | Llave | Descripción | Ejemplo |
+|---|---|---|---|---|
+| id | BIGINT UNSIGNED | PK AUTO_INCREMENT | Consecutivo | 1 |
+| run_id | BIGINT UNSIGNED | → `model_runs` | Experimento al que pertenece | `1` |
+| modelo | VARCHAR(60) | | Identificador del modelo | `random_forest` |
+| hiperparametros | TEXT | | JSON de hiperparámetros | `{"max_depth": 6, ...}` |
+| accuracy | DOUBLE | | Exactitud en test | `0.807` |
+| balanced_accuracy | DOUBLE | | Exactitud balanceada por clase | `0.801` |
+| f1_macro | DOUBLE | | F1 promedio entre clases | `0.801` |
+| f1_por_clase | TEXT | | JSON `{clase: f1}` | `{"superior": 0.82, ...}` |
+| matriz_confusion | TEXT | | JSON de la matriz (orden inferior, intermedio, superior) | `[[287,...],...]` |
+| n_train | INT | | Muestras de entrenamiento | `4890` |
+| n_test | INT | | Muestras de prueba | `1080` |
+
+### Tabla `predicciones`
+
+Pronóstico por AFORE del corte más reciente — la aplicación del modelo.
+
+| Columna | Tipo | Llave | Descripción | Ejemplo |
+|---|---|---|---|---|
+| id | BIGINT UNSIGNED | PK AUTO_INCREMENT | Consecutivo | 1 |
+| run_id | BIGINT UNSIGNED | → `model_runs` | Experimento origen | `1` |
+| modelo | VARCHAR(60) | | Modelo que predijo | `random_forest` |
+| afore_codigo | VARCHAR(40) | → `afores.codigo` | AFORE | `profuturo` |
+| siefore_slug | VARCHAR(40) | → `siefores.slug` | SIEFORE | `sb 85-89` |
+| plazo | VARCHAR(20) | | Plazo del grupo evaluado | `12_meses` |
+| fecha_corte | DATE | | Corte desde el que se predice | `2025-12-01` |
+| clase_predicha | VARCHAR(20) | | `inferior`, `intermedio` o `superior` | `superior` |
+| prob_inferior | DOUBLE | | Probabilidad de la clase | `0.09` |
+| prob_intermedio | DOUBLE | | Probabilidad de la clase | `0.21` |
+| prob_superior | DOUBLE | | Probabilidad de la clase | `0.70` |
 
 ## Relaciones
 

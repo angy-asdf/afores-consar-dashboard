@@ -1,0 +1,14 @@
+# Tabla: predicciones — Pronostico por AFORE del corte mas reciente
+# (los siguientes 3 meses), por modelo y run_id.
+columna,tipo,llave,descripcion,ejemplo
+id,BIGINT UNSIGNED,PK AUTO_INCREMENT,Consecutivo,1
+run_id,BIGINT UNSIGNED,ref model_runs,Experimento origen,1
+modelo,VARCHAR(60),,Modelo que predijo,random_forest
+afore_codigo,VARCHAR(40),ref afores.codigo,AFORE,profuturo
+siefore_slug,VARCHAR(40),ref siefores.slug,SIEFORE,sb 85-89
+plazo,VARCHAR(20),,Plazo del grupo evaluado,12_meses
+fecha_corte,DATE,,Corte desde el que se predice,2025-12-01
+clase_predicha,VARCHAR(20),,inferior / intermedio / superior,superior
+prob_inferior,DOUBLE,,Probabilidad de la clase,0.09
+prob_intermedio,DOUBLE,,Probabilidad de la clase,0.21
+prob_superior,DOUBLE,,Probabilidad de la clase,0.70

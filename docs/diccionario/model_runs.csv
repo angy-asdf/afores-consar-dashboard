@@ -1,0 +1,15 @@
+# Tabla: model_runs — Encabezado de cada experimento de clasificacion
+# del servicio `model`: que se entreno y con que datos (run_id liga
+# model_eval y predicciones). Ver docs/modelo-clasificacion.md.
+columna,tipo,llave,descripcion,ejemplo
+run_id,BIGINT UNSIGNED,PK AUTO_INCREMENT,Identificador del experimento,1
+ts,DATETIME,,Momento de la ejecucion,2026-12-02 22:52:23
+horizonte_meses,INT,,Meses futuros promediados en el objetivo,3
+plazos,VARCHAR(80),,Plazos incluidos en el dataset,"12_meses,24_meses,36_meses"
+fecha_min,DATE,,Primer corte usado en train,2023-12-01
+fecha_max,DATE,,Ultimo corte usado en test,2025-09-01
+split_fecha,DATE,,Corte limite train/test (temporal),2025-06-01
+n_train,INT,,Muestras de entrenamiento,4890
+n_test,INT,,Muestras de prueba,1080
+features,TEXT,,Lista JSON de features del modelo,"[""rend_t"", ...]"
+seed,INT,,Semilla de aleatoriedad,42

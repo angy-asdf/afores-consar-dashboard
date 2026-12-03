@@ -22,6 +22,12 @@ Compose v2 o Docker Desktop iniciado (en Windows, modo de contenedores Linux).
 │ dash (Python 3.12)   │   http://localhost:8051 │
 │  gunicorn + Dash     │                         │
 └──────────────────────┘                         │
+          ▲                                      │
+          │ mysql:3306 (SELECT + INSERT)         │
+┌─────────┴────────────┐                         │
+│ model (Python 3.12)  │   corre una vez por     │
+│  sklearn train.py    │   ejecución             │
+└──────────────────────┘                         │
 ```
 
 - **ingest**: Ubuntu 24.04 con Python en venv. Al arrancar descarga el catálogo
@@ -32,6 +38,13 @@ Compose v2 o Docker Desktop iniciado (en Windows, modo de contenedores Linux).
 - **mysql**: base `afores` con tablas `afores`, `siefores`, `comisiones`,
   `rendimientos` y `fetch_log`. Esquema en `mysql/01-init.sql`.
 - **dash**: aplicación Dash servida por gunicorn en `127.0.0.1:8050`.
+- **model**: Python 3.12 con scikit-learn. Clasifica el rendimiento
+  relativo futuro de cada AFORE dentro de su SIEFORE+plazo (tercil del
+  promedio de los siguientes 3 cortes): regresión logística multinomial
+  vs. Random Forest sobre el mismo split temporal. Guarda la evidencia
+  de cada experimento en `model_runs`, `model_eval` y `predicciones`.
+  Corre una vez y termina; se re-ejecuta con
+  `docker compose run --rm model`.
 
 ## 1. Preparación
 
@@ -94,6 +107,16 @@ docker compose exec mysql mysql -u dash_user -p afores \
 
 (Contraseña: la `MYSQL_PASSWORD` de `.env`.)
 
+Resultados del modelo (después de que `model` terminó su ejecución):
+
+```bash
+docker compose exec mysql mysql -u dash_user -p afores \
+  -e "SELECT modelo, accuracy, balanced_accuracy, f1_macro
+      FROM model_eval ORDER BY run_id DESC;
+      SELECT modelo, clase_predicha, COUNT(*) FROM predicciones
+      GROUP BY modelo, clase_predicha;"
+```
+
 ## 4. Comandos útiles
 
 ```bash
@@ -103,6 +126,8 @@ docker compose stop            # detiene conservando datos
 docker compose start           # reanuda
 docker compose down            # elimina contenedores/red, conserva el volumen
 docker compose up -d --build ingest   # reconstruir solo la ingesta
+docker compose run --rm model         # nuevo experimento de clasificación
+docker compose logs model             # comparación de métricas
 ```
 
 No uses `down -v` si quieres conservar la base: `-v` elimina el volumen.
@@ -156,6 +181,8 @@ Material de apoyo en `docs/`:
   arranque en cualquier máquina.
 - [guion-presentacion.md](docs/guion-presentacion.md) — demo en vivo
   paso a paso con tiempos y respuestas a preguntas.
+- [modelo-clasificacion.md](docs/modelo-clasificacion.md) — definición
+  del objetivo, features, split temporal y comparación de modelos.
 
 ## Documentación externa
 

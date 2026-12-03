@@ -5,6 +5,10 @@ erDiagram
     afores ||--o{ comisiones : "afore_codigo"
     afores ||--o{ rendimientos : "afore_codigo"
     siefores ||--o{ rendimientos : "siefore_slug"
+    model_runs ||--o{ model_eval : "run_id"
+    model_runs ||--o{ predicciones : "run_id"
+    afores ||--o{ predicciones : "afore_codigo"
+    siefores ||--o{ predicciones : "siefore_slug"
 
     afores {
         INT id PK
@@ -37,6 +41,45 @@ erDiagram
         VARCHAR detalle
         INT filas
     }
+    model_runs {
+        BIGINT run_id PK "auto_increment"
+        DATETIME ts
+        INT horizonte_meses "3"
+        VARCHAR plazos
+        DATE fecha_min
+        DATE fecha_max
+        DATE split_fecha "corte limite train/test"
+        INT n_train
+        INT n_test
+        TEXT features "JSON"
+        INT seed
+    }
+    model_eval {
+        BIGINT id PK "auto_increment"
+        BIGINT run_id FK
+        VARCHAR modelo "logreg_multinomial|random_forest"
+        TEXT hiperparametros "JSON"
+        DOUBLE accuracy
+        DOUBLE balanced_accuracy
+        DOUBLE f1_macro
+        TEXT f1_por_clase "JSON"
+        TEXT matriz_confusion "JSON"
+        INT n_train
+        INT n_test
+    }
+    predicciones {
+        BIGINT id PK "auto_increment"
+        BIGINT run_id FK
+        VARCHAR modelo
+        VARCHAR afore_codigo FK
+        VARCHAR siefore_slug FK
+        VARCHAR plazo
+        DATE fecha_corte
+        VARCHAR clase_predicha "inferior|intermedio|superior"
+        DOUBLE prob_inferior
+        DOUBLE prob_intermedio
+        DOUBLE prob_superior
+    }
 ```
 
 ## Lectura del diagrama
@@ -49,6 +92,13 @@ erDiagram
   de todas las AFOREs por mes y plazo.
 - **fetch_log**: tabla independiente de auditoría del pipeline; no tiene
   relaciones, solo registra cuándo y cuánto escribió cada componente.
+- **model_runs → model_eval / predicciones** (1:N): cada ejecución del
+  servicio `model` genera un `run_id` que liga los resultados de ambos
+  clasificadores y el pronóstico del último corte. `predicciones`
+  referencia también `afores` y `siefores` (relación lógica). Las 3
+  tablas las crea `model/train.py` con `CREATE TABLE IF NOT EXISTS` —
+  no están en `01-init.sql`. Detalle en
+  [modelo-clasificacion.md](modelo-clasificacion.md).
 
 ## Notas de diseño
 
