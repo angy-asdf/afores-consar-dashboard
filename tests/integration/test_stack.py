@@ -149,6 +149,20 @@ def test_predicciones_validas(db):
         assert abs(pi + pm + ps - 1.0) < 1e-3
 
 
+def test_monitor_evalua_cohortes_maduras(db):
+    """El monitoreo evalua las cohortes de predicciones cuya clase
+    real ya es computable (misma regla de etiquetado)."""
+    rows = _query(
+        db,
+        "SELECT n, aciertos, accuracy, f1_macro FROM model_monitor"
+        " WHERE run_id = (SELECT MAX(run_id) FROM model_runs)",
+    )
+    assert len(rows) >= 2  # al menos una cohorte por modelo
+    for n, aciertos, acc, f1 in rows:
+        assert n > 0 and 0 <= aciertos <= n
+        assert 0.0 <= acc <= 1.0 and 0.0 <= f1 <= 1.0
+
+
 def test_artefactos_existen_en_volumen():
     out = subprocess.run(
         COMPOSE + [

@@ -179,12 +179,14 @@ app.layout = html.Div([
                 " y se prueba con los cortes más recientes.",
                 style=AYUDA),
             html.P(id="modelo-nota"),
-            html.H3("Predicciones a 3 meses del último corte",
+            html.H3("Predicciones de los últimos cortes",
                     style={"marginTop": "24px"}),
             html.P(
-                "Pronóstico sobre el último corte publicado por la API:"
-                " qué posición relativa tendrá cada AFORE en los"
-                " próximos 3 meses.",
+                "Pronóstico a 3 meses emitido en cada uno de los"
+                " últimos 3 cortes por serie: qué posición relativa"
+                " tendrá cada AFORE desde ese corte. Mantener cortes"
+                " pasados permite compararlos con la realidad en la"
+                " pestaña Monitoreo cuando maduran.",
                 style=AYUDA),
             html.P(
                 "Las columnas Prob. son la confianza del modelo: qué"
@@ -197,6 +199,7 @@ app.layout = html.Div([
             dash_table.DataTable(
                 id="tabla-predicciones",
                 columns=[
+                    {"name": "Corte", "id": "corte"},
                     {"name": "SIEFORE", "id": "siefore"},
                     {"name": "AFORE", "id": "afore"},
                     {"name": "Plazo", "id": "plazo"},
@@ -244,6 +247,51 @@ app.layout = html.Div([
                 " qué clases se confunde.",
                 style=AYUDA),
             dcc.Graph(id="grafica-modelo-confusion"),
+        ]),
+        dcc.Tab(label="Monitoreo", children=[
+            html.H3("Monitoreo del modelo desplegado",
+                    style={"marginTop": "24px"}),
+            html.P(
+                "Cada predicción apunta a los 3 cortes mensuales"
+                " siguientes a su corte de emisión. Cuando esos datos"
+                " reales ya llegaron vía la ingesta, se calcula la"
+                " clase real con la misma regla de etiquetado del"
+                " entrenamiento y se compara contra lo predicho — es"
+                " el desempeño del modelo en producción.",
+                style=AYUDA),
+            html.P(
+                "La métrica priorizada es el F1 macro: trata a las"
+                " tres clases con igual peso, así que detecta si el"
+                " modelo predice bien una clase y mal las demás"
+                " (lo que accuracy puede ocultar). Se conserva"
+                " accuracy para facilitar la interpretación."
+                " Predecir al azar rondaría ~0.33.",
+                style=AYUDA),
+            html.P(id="monitor-nota"),
+            dcc.Graph(id="grafica-monitor"),
+            dash_table.DataTable(
+                id="tabla-monitor",
+                columns=[
+                    {"name": "Run", "id": "run_id"},
+                    {"name": "Modelo", "id": "modelo"},
+                    {"name": "Corte", "id": "corte"},
+                    {"name": "N", "id": "n"},
+                    {"name": "Aciertos", "id": "aciertos"},
+                    {"name": "Accuracy", "id": "acc"},
+                    {"name": "F1 macro", "id": "f1"},
+                    {"name": "Evaluado", "id": "ts"},
+                ],
+                data=[],
+                style_table={"maxWidth": "960px"},
+                style_header={"fontWeight": "bold",
+                              "backgroundColor": "#f0f0f0"},
+                style_cell={"textAlign": "left", "padding": "6px",
+                            "fontFamily": "Arial, sans-serif"},
+                style_data_conditional=[
+                    {"if": {"row_index": "odd"},
+                     "backgroundColor": "#fafafa"},
+                ],
+            ),
         ]),
     ]),
     html.P(id="estado"),
@@ -634,7 +682,8 @@ def actualizar_modelo(run, modelo, siefore, _):
     dff = pred if not siefore else pred[pred.siefore_slug == siefore]
     dff = dff.sort_values("prob_superior", ascending=False)
     filas_p = [
-        {"siefore": SIEFORE_LABELS.get(r.siefore_slug, r.siefore_slug),
+        {"corte": str(r.fecha_corte)[:7],
+         "siefore": SIEFORE_LABELS.get(r.siefore_slug, r.siefore_slug),
          "afore": r.nombre_corto,
          "plazo": PLAZO_LABELS.get(r.plazo, r.plazo),
          "clase": r.clase_predicha,
@@ -655,6 +704,64 @@ def actualizar_modelo(run, modelo, siefore, _):
                 f" predicciones al corte"
                 f" {pred.fecha_corte.max() if not pred.empty else 'n/a'}")
     return met, conf, filas_p, nota
+
+
+@app.callback(
+    Output("grafica-monitor", "figure"),
+    Output("tabla-monitor", "data"),
+    Output("monitor-nota", "children"),
+    Input("reloj", "n_intervals"),
+)
+def actualizar_monitor(_):
+    vacia = figura_vacia(
+        "Aún no hay predicciones maduras evaluadas. Cada cohorte se"
+        " evalúa cuando llegan los cortes reales posteriores.")
+    try:
+        mon = consultar_df(
+            "SELECT run_id, modelo, fecha_corte, n, aciertos, accuracy,"
+            " f1_macro, ts FROM model_monitor"
+            " ORDER BY run_id, fecha_corte, modelo")
+        coh = consultar_df(
+            "SELECT COUNT(DISTINCT run_id, modelo, fecha_corte) n"
+            " FROM predicciones")
+    except mysql.connector.Error:
+        logging.exception("No se pudo consultar MySQL")
+        err = figura_error()
+        return err, [], "Conexión no disponible."
+
+    if mon.empty:
+        return vacia, [], "Sin cohortes evaluadas aún."
+
+    mon["modelo_l"] = mon.modelo.map(
+        lambda m: MODELO_LABELS.get(m, m))
+    fig = px.line(
+        mon, x="fecha_corte", y="f1_macro", color="modelo_l",
+        facet_row="run_id", markers=True,
+        title="Desempeño en predicciones maduras (F1 macro por cohorte)",
+        labels={"f1_macro": "F1 macro", "fecha_corte": "",
+                "modelo_l": "Modelo", "run_id": "Run"})
+    fig.add_hline(y=0.33, line_dash="dash", line_color="gray",
+                  annotation_text="azar ~0.33")
+    fig.update_layout(template="plotly_white",
+                      yaxis={"range": [0, 1.05]})
+    fig.update_traces(
+        hovertemplate="%{x|%Y-%m} · F1 %{y:.3f}<extra>%{fullData.name}"
+                      "</extra>")
+
+    pendientes = int(coh.n.iloc[0]) - len(mon)
+    filas_m = [
+        {"run_id": r.run_id,
+         "modelo": MODELO_LABELS.get(r.modelo, r.modelo),
+         "corte": str(r.fecha_corte)[:7],
+         "n": r.n, "aciertos": r.aciertos,
+         "acc": f"{r.accuracy:.3f}", "f1": f"{r.f1_macro:.3f}",
+         "ts": str(r.ts)[:16]}
+        for r in mon.itertuples()
+    ]
+    nota = (f"{len(mon)} cohortes evaluadas"
+            + (f" · {pendientes} pendientes de madurar"
+               if pendientes > 0 else ""))
+    return fig, filas_m, nota
 
 
 if __name__ == "__main__":

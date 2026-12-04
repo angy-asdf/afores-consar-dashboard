@@ -102,6 +102,18 @@ def crear_tablas(conn):
             prob_superior DOUBLE,
             INDEX idx_run (run_id)
         )""",
+        """CREATE TABLE IF NOT EXISTS model_monitor (
+            id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+            ts DATETIME NOT NULL,
+            run_id BIGINT UNSIGNED NOT NULL,
+            modelo VARCHAR(60) NOT NULL,
+            fecha_corte DATE NOT NULL,
+            n INT NOT NULL,
+            aciertos INT NOT NULL,
+            accuracy DOUBLE,
+            f1_macro DOUBLE,
+            UNIQUE KEY uq_mon (run_id, modelo, fecha_corte)
+        )""",
     ]
     with conn.cursor() as cur:
         for stmt in ddl:
@@ -113,6 +125,49 @@ def crear_tablas(conn):
         except mysql.connector.Error:
             pass  # la columna ya existe (bases anteriores)
     conn.commit()
+
+
+def monitorear_predicciones(conn, df):
+    """Evalua las predicciones ya maduras contra la clase real —
+    la misma columna `clase` de construir_dataset, por lo que la
+    comparacion usa exactamente la misma regla de etiquetado que el
+    entrenamiento. Una fila por cohorte (run_id, modelo, fecha_corte)
+    en model_monitor; INSERT IGNORE evita re-evaluar."""
+    reales = df[["afore_codigo", "siefore_slug", "plazo", "fecha",
+                 "clase"]].dropna(subset=["clase"]).copy()
+    reales["fecha"] = reales.fecha.dt.date
+    preds = pd.read_sql(
+        "SELECT run_id, modelo, afore_codigo, siefore_slug, plazo,"
+        " fecha_corte, clase_predicha FROM predicciones", conn)
+    if preds.empty:
+        return
+    m = preds.merge(
+        reales, left_on=["afore_codigo", "siefore_slug", "plazo",
+                         "fecha_corte"],
+        right_on=["afore_codigo", "siefore_slug", "plazo", "fecha"])
+    if m.empty:
+        log.info("monitoreo: sin predicciones maduras aun")
+        return
+    cur = conn.cursor()
+    insertadas = 0
+    for (run_id, modelo, corte), g in m.groupby(
+            ["run_id", "modelo", "fecha_corte"]):
+        real = g.clase.astype(str)
+        cur.execute(
+            "INSERT IGNORE INTO model_monitor (ts, run_id, modelo,"
+            " fecha_corte, n, aciertos, accuracy, f1_macro)"
+            " VALUES (NOW(), %s, %s, %s, %s, %s, %s, %s)",
+            (int(run_id), modelo, corte, len(g),
+             int((real == g.clase_predicha).sum()),
+             float(accuracy_score(real, g.clase_predicha)),
+             float(f1_score(real, g.clase_predicha, labels=CLASES,
+                            average="macro", zero_division=0))),
+        )
+        insertadas += cur.rowcount
+    conn.commit()
+    log.info("monitoreo: %d cohortes evaluadas (maduras: %d)",
+             insertadas,
+             m.groupby(["run_id", "modelo", "fecha_corte"]).ngroups)
 
 
 def cargar_datos(conn):
@@ -241,11 +296,13 @@ def main():
         df = construir_dataset(rend, com)
 
         etiquetado = df.dropna(subset=["clase"]).copy()
-        prospecto = df[df.clase.isna()].copy()
-        prospecto = prospecto[
-            prospecto.groupby(SERIE).fecha.transform("max")
-            == prospecto.fecha
-        ]
+        # Pronostico de los ultimos 3 cortes por serie: las cohortes
+        # mas antiguas maduran antes y alimentan el monitoreo.
+        prospecto = df[
+            df.groupby(SERIE).fecha.rank(
+                method="dense", ascending=False)
+            <= 3
+        ].copy()
         log.info(
             "dataset: %d muestras etiquetadas, %d prospecto (corte %s)",
             len(etiquetado), len(prospecto),
@@ -341,6 +398,7 @@ def main():
         conn.commit()
         log.info("run_id=%d guardado (model_runs/model_eval/predicciones)",
                  run_id)
+        monitorear_predicciones(conn, df)
     finally:
         conn.close()
 

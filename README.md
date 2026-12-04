@@ -42,8 +42,9 @@ Compose v2 o Docker Desktop iniciado (en Windows, modo de contenedores Linux).
   relativo futuro de cada AFORE dentro de su SIEFORE+plazo (tercil del
   promedio de los siguientes 3 cortes): regresión logística multinomial
   vs. Random Forest sobre el mismo split temporal. Guarda la evidencia
-  de cada experimento en `model_runs`, `model_eval` y `predicciones`.
-  Corre una vez y termina; se re-ejecuta con
+  de cada experimento en `model_runs`, `model_eval` y `predicciones`,
+  y monitorea el desempeño realizado de las predicciones ya maduras en
+  `model_monitor`. Corre una vez y termina; se re-ejecuta con
   `docker compose run --rm model`.
 
 ## 1. Preparación
@@ -109,8 +110,10 @@ docker compose exec mysql mysql -u dash_user -p afores \
 
 Resultados del modelo (después de que `model` terminó su ejecución): la
 pestaña **"Modelo"** del dashboard muestra el selector de experimento,
-comparación de métricas, matriz de confusión y predicciones del último
-corte. Por SQL:
+comparación de métricas, matriz de confusión y predicciones de los
+últimos 3 cortes; la pestaña **"Monitoreo"** muestra el desempeño
+realizado (F1 macro y accuracy por cohorte madura: lo predicho vs. lo
+que realmente pasó). Por SQL:
 
 ```bash
 docker compose exec mysql mysql -u dash_user -p afores \

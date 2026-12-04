@@ -26,7 +26,10 @@ SIEFORE y plazo:
 El rank se calcula por percentil dentro de cada `(siefore, plazo,
 fecha)`. Se requieren al menos 2 de los 3 cortes futuros consecutivos;
 las últimas 3 fechas de cada serie no tienen objetivo y se usan como
-**conjunto prospectivo** (predicción para los próximos 3 meses).
+**conjunto prospectivo** (predicción para los próximos 3 meses). El
+prospecto cubre los últimos 3 cortes por serie — no solo el más
+reciente — para que las cohortes anteriores maduren antes y alimenten
+el monitoreo (§7).
 
 ## 2. Features (en el corte `t`)
 
@@ -73,8 +76,9 @@ Cada ejecución crea un `run_id` que liga todo el experimento:
   corte del split, tamaños train/test, lista de features, semilla.
 - `model_eval`: por modelo — hiperparámetros (JSON), métricas, F1 por
   clase y matriz de confusión (JSON).
-- `predicciones`: por modelo y AFORE — clase predicha y probabilidades
-  para el corte más reciente (el pronóstico a 3 meses).
+- `predicciones`: por modelo, AFORE y corte — clase predicha y
+  probabilidades para los últimos 3 cortes por serie (pronóstico a 3
+  meses desde cada `fecha_corte`).
 - **Artefactos**: cada modelo se serializa con `joblib` en el volumen
   `model_artifacts` (`/app/artifacts/run_{run_id}_{modelo}.joblib`);
   `model_eval.artifact_path` liga cada métrica con su archivo — el
@@ -93,8 +97,8 @@ Re-ejecutar: `docker compose run --rm model` (cada corrida genera un
 
 Los resultados se visualizan en la pestaña **"Modelo"** del dashboard:
 selector de experimento, comparación de métricas por modelo, matriz de
-confusión del test y tabla de predicciones del último corte con
-probabilidades por clase (lee las tablas anteriores; no carga los
+confusión del test y tabla de predicciones (últimos 3 cortes, con
+probabilidades por clase; lee las tablas anteriores; no carga los
 `.joblib`).
 
 ## 5. Resultado de referencia (run_id=1, dic-2026)
@@ -113,7 +117,39 @@ AFORE en el tercil superior hoy tiende a seguir ahí — por eso
 `rank_actual` y `rel_actual` dominan. Random Forest gana ~5 puntos al
 capturar interacciones no lineales (p. ej. momentum × posición).
 
-## 6. Notas
+## 6. Despliegue y monitoreo en producción
+
+El despliegue es **inferencia batch**: cada ejecución del servicio
+`model` escribe el pronóstico en `predicciones` y el dashboard es la
+interfaz de consulta (la API publica cortes mensuales; una latencia
+online no aporta frente a ese ritmo).
+
+El **monitoreo** compara lo predicho contra lo que realmente ocurrió:
+
+- Al final de cada run (tras escribir `predicciones`),
+  `monitorear_predicciones()` cruza las predicciones aún no evaluadas
+  contra la columna `clase` del dataset — la **misma regla de
+  etiquetado** del entrenamiento, por construcción (no se
+  reimplementa).
+- Una cohorte `(run_id, modelo, fecha_corte)` madura cuando sus cortes
+  futuros ya llegaron vía ingesta (≥2 de 3, la misma regla); la más
+  antigua del prospecto madura en el propio run y las demás en runs
+  posteriores conforme la API publica cortes. Se evalúa una sola vez y
+  queda registrada en **`model_monitor`** (n, aciertos, accuracy, **F1
+  macro**).
+- **F1 macro es la métrica priorizada**: peso igual por clase, así
+  detecta si el modelo acierta una clase y falla las demás — lo que
+  accuracy puede ocultar. Accuracy se conserva para interpretación.
+- La pestaña **"Monitoreo"** del dashboard grafica el F1 macro por
+  cohorte (referencia: azar ~0.33) y lista cada cohorte evaluada con
+  n/aciertos/métricas, además del conteo de cohortes pendientes de
+  madurar.
+- Matiz honesto: las cohortes solapan con el corte de test, así que el
+  primer par de evaluaciones mide desempeño en un rango cercano al
+  evaluado en desarrollo — conforme lleguen cortes nuevos de la API el
+  monitoreo medirá predicciones realmente fuera de muestra.
+
+## 7. Notas
 
 - `pension_bienestar` no aparece en `rendimientos` (la API no lo
   reporta): son 10 AFOREs × 9 SIEFOREs = 90 filas por corte.

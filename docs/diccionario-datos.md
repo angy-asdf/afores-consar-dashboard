@@ -19,7 +19,8 @@ Conteos actuales (dic-2026):
 | fetch_log | ~10/ciclo | Bitácora del pipeline |
 | model_runs | 1/ejecución | Metadata de cada experimento de clasificación |
 | model_eval | 2/ejecución | Métricas por modelo dentro de cada run |
-| predicciones | ~270/modelo/ejecución | Pronóstico a 3 meses del último corte |
+| predicciones | ~270/modelo/corte (últimos 3 cortes por serie) | Pronóstico a 3 meses desde cada corte de emisión |
+| model_monitor | 1/cohorte madura | Desempeño realizado: predicho vs. real en producción |
 | data_quality | ~24/ciclo | Resultados de las validaciones de calidad |
 
 ---
@@ -164,7 +165,9 @@ obtuvo.
 
 ### Tabla `predicciones`
 
-Pronóstico por AFORE del corte más reciente — la aplicación del modelo.
+Pronóstico por AFORE de los últimos 3 cortes por serie — la aplicación
+del modelo. Mantener cortes pasados permite evaluarlos en
+`model_monitor` cuando sus datos futuros ya llegaron.
 
 | Columna | Tipo | Llave | Descripción | Ejemplo |
 |---|---|---|---|---|
@@ -179,6 +182,28 @@ Pronóstico por AFORE del corte más reciente — la aplicación del modelo.
 | prob_inferior | DOUBLE | | Probabilidad de la clase | `0.09` |
 | prob_intermedio | DOUBLE | | Probabilidad de la clase | `0.21` |
 | prob_superior | DOUBLE | | Probabilidad de la clase | `0.70` |
+
+### Tabla `model_monitor`
+
+Desempeño realizado del modelo en producción. Una fila por cohorte
+madura `(run_id, modelo, fecha_corte)` — única por restricción, se
+evalúa una sola vez (`INSERT IGNORE`). La clase real se calcula con la
+misma regla de etiquetado que el entrenamiento y se compara contra
+`predicciones` cuando los cortes futuros ya llegaron vía ingesta.
+`f1_macro` es la métrica priorizada (peso igual por clase); `accuracy`
+se conserva para interpretación.
+
+| Columna | Tipo | Llave | Descripción | Ejemplo |
+|---|---|---|---|---|
+| id | BIGINT UNSIGNED | PK AUTO_INCREMENT | Consecutivo | 1 |
+| ts | DATETIME | | Momento de la evaluación | `2026-12-03 23:38:23` |
+| run_id | BIGINT UNSIGNED | → `model_runs` | Experimento origen | `7` |
+| modelo | VARCHAR(60) | | Modelo evaluado | `random_forest` |
+| fecha_corte | DATE | UNIQUE (con run_id, modelo) | Corte de emisión de la cohorte | `2025-10-01` |
+| n | INT | | Predicciones evaluadas | `270` |
+| aciertos | INT | | Clase predicha = clase real | `234` |
+| accuracy | DOUBLE | | `aciertos / n` | `0.867` |
+| f1_macro | DOUBLE | | F1 macro sobre las 3 clases | `0.864` |
 
 ### Tabla `data_quality`
 

@@ -1,5 +1,6 @@
-# Tabla: predicciones — Pronostico por AFORE del corte mas reciente
-# (los siguientes 3 meses), por modelo y run_id.
+# Tabla: predicciones — Pronostico por AFORE (los siguientes 3 meses
+# desde su fecha_corte) para los ultimos 3 cortes por serie,
+# por modelo y run_id. Los cortes pasados alimentan el monitoreo.
 columna,tipo,llave,descripcion,ejemplo
 id,BIGINT UNSIGNED,PK AUTO_INCREMENT,Consecutivo,1
 run_id,BIGINT UNSIGNED,ref model_runs,Experimento origen,1

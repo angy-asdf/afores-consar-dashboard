@@ -1,0 +1,15 @@
+# Tabla: model_monitor — Desempeno realizado del modelo en produccion.
+# Una fila por cohorte madura (run_id, modelo, fecha_corte): cuando los
+# cortes futuros ya llegaron via ingesta, la clase real se calcula con
+# la misma regla de etiquetado del entrenamiento y se compara contra
+# predicciones. INSERT IGNORE evita re-evaluar cohortes ya medidas.
+columna,tipo,llave,descripcion,ejemplo
+id,BIGINT UNSIGNED,PK AUTO_INCREMENT,Consecutivo,1
+ts,DATETIME,,Momento de la evaluacion,2026-12-03 23:38:23
+run_id,BIGINT UNSIGNED,ref model_runs,Experimento origen,7
+modelo,VARCHAR(60),,Modelo evaluado,random_forest
+fecha_corte,DATE,,Corte de emision de la cohorte,2025-10-01
+n,INT,,Predicciones evaluadas,270
+aciertos,INT,,Clase predicha = clase real,234
+accuracy,DOUBLE,,aciertos / n,0.867
+f1_macro,DOUBLE,,F1 macro sobre las 3 clases,0.864

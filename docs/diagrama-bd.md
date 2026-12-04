@@ -7,6 +7,7 @@ erDiagram
     siefores ||--o{ rendimientos : "siefore_slug"
     model_runs ||--o{ model_eval : "run_id"
     model_runs ||--o{ predicciones : "run_id"
+    model_runs ||--o{ model_monitor : "run_id"
     afores ||--o{ predicciones : "afore_codigo"
     siefores ||--o{ predicciones : "siefore_slug"
 
@@ -89,6 +90,17 @@ erDiagram
         DOUBLE prob_intermedio
         DOUBLE prob_superior
     }
+    model_monitor {
+        BIGINT id PK "auto_increment"
+        DATETIME ts
+        BIGINT run_id FK
+        VARCHAR modelo
+        DATE fecha_corte "cohorte evaluada"
+        INT n
+        INT aciertos
+        DOUBLE accuracy
+        DOUBLE f1_macro
+    }
 ```
 
 ## Lectura del diagrama
@@ -105,12 +117,15 @@ erDiagram
   check de calidad al final de cada ciclo de ingesta
   (`ok`/`warn`/`fail`). La crea `fetch_data.py` con
   `CREATE TABLE IF NOT EXISTS`.
-- **model_runs → model_eval / predicciones** (1:N): cada ejecución del
-  servicio `model` genera un `run_id` que liga los resultados de ambos
-  clasificadores y el pronóstico del último corte. `predicciones`
-  referencia también `afores` y `siefores` (relación lógica). Las 3
-  tablas las crea `model/train.py` con `CREATE TABLE IF NOT EXISTS` —
-  no están en `01-init.sql`. Detalle en
+- **model_runs → model_eval / predicciones / model_monitor** (1:N):
+  cada ejecución del servicio `model` genera un `run_id` que liga los
+  resultados de ambos clasificadores, el pronóstico de los últimos 3
+  cortes por serie y las evaluaciones realizadas de sus cohortes
+  maduras. `predicciones` referencia también `afores` y `siefores`
+  (relación lógica). `model_monitor` registra el desempeño realizado
+  (predicho vs. real) con una fila por cohorte `(run_id, modelo,
+  fecha_corte)`. Las 4 tablas las crea `model/train.py` con
+  `CREATE TABLE IF NOT EXISTS` — no están en `01-init.sql`. Detalle en
   [modelo-clasificacion.md](modelo-clasificacion.md).
 
 ## Notas de diseño
