@@ -1,0 +1,4 @@
+NAME                               SERVICE   STATE     STATUS
+afores-consar-dashboard-dash-1     dash      running   Up 50 minutes
+afores-consar-dashboard-ingest-1   ingest    running   Up 6 hours
+afores-consar-dashboard-mysql-1    mysql     running   Up 27 hours (healthy)

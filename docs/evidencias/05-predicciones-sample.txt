@@ -1,0 +1,21 @@
+modelo	fecha_corte	afore_codigo	siefore_slug	plazo	clase_predicha	p_sup
+logreg_multinomial	2025-12-01	banamex	sb 85-89	12_meses	superior	0.91
+logreg_multinomial	2025-12-01	sura	sb 85-89	12_meses	superior	0.87
+random_forest	2025-12-01	banamex	sb 85-89	12_meses	superior	0.86
+random_forest	2025-12-01	sura	sb 85-89	12_meses	superior	0.85
+random_forest	2025-12-01	profuturo	sb 85-89	12_meses	superior	0.76
+logreg_multinomial	2025-12-01	profuturo	sb 85-89	12_meses	superior	0.74
+random_forest	2025-12-01	invercap	sb 85-89	12_meses	superior	0.7
+logreg_multinomial	2025-12-01	invercap	sb 85-89	12_meses	superior	0.55
+logreg_multinomial	2025-12-01	inbursa	sb 85-89	12_meses	intermedio	0.45
+logreg_multinomial	2025-12-01	xxi_banorte	sb 85-89	12_meses	intermedio	0.33
+random_forest	2025-12-01	inbursa	sb 85-89	12_meses	intermedio	0.31
+random_forest	2025-12-01	xxi_banorte	sb 85-89	12_meses	intermedio	0.26
+random_forest	2025-12-01	azteca	sb 85-89	12_meses	intermedio	0.16
+random_forest	2025-12-01	principal	sb 85-89	12_meses	intermedio	0.13
+logreg_multinomial	2025-12-01	azteca	sb 85-89	12_meses	intermedio	0.11
+logreg_multinomial	2025-12-01	principal	sb 85-89	12_meses	intermedio	0.07
+random_forest	2025-12-01	coppel	sb 85-89	12_meses	inferior	0.05
+random_forest	2025-12-01	pensionissste	sb 85-89	12_meses	inferior	0.05
+logreg_multinomial	2025-12-01	coppel	sb 85-89	12_meses	inferior	0
+logreg_multinomial	2025-12-01	pensionissste	sb 85-89	12_meses	inferior	0

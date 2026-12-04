@@ -117,7 +117,7 @@ AFORE en el tercil superior hoy tiende a seguir ahí — por eso
 `rank_actual` y `rel_actual` dominan. Random Forest gana ~5 puntos al
 capturar interacciones no lineales (p. ej. momentum × posición).
 
-## 6. Despliegue y monitoreo en producción
+## 6. Despliegue, monitoreo y mantenimiento
 
 El despliegue es **inferencia batch**: cada ejecución del servicio
 `model` escribe el pronóstico en `predicciones` y el dashboard es la
@@ -148,6 +148,39 @@ El **monitoreo** compara lo predicho contra lo que realmente ocurrió:
   primer par de evaluaciones mide desempeño en un rango cercano al
   evaluado en desarrollo — conforme lleguen cortes nuevos de la API el
   monitoreo medirá predicciones realmente fuera de muestra.
+
+### Mantenimiento
+
+El re-entrenamiento es **manual**, con un solo comando:
+
+```bash
+docker compose run --rm model
+```
+
+- **Cadencia sugerida**: cuando la API publique cortes nuevos
+  (~mensual). Señal observable: `MAX(fecha)` de `rendimientos`
+  avanzando, o el check `frescura` de `data_quality` volviendo a `ok`
+  tras estar en `warn`. Re-entrenar sin datos nuevos solo regenera el
+  mismo experimento con otro `run_id` — inofensivo pero sin valor.
+- **Cada corrida es un experimento nuevo**: `run_id` autoincremental;
+  nada se sobreescribe. En el mismo comando se corre el monitoreo —
+  evalúa las cohortes que maduraron desde la corrida anterior — así
+  mantenimiento y vigilancia ocurren juntos; el F1 macro realizado
+  queda visible en la pestaña "Monitoreo".
+- **Rollback**: los `.joblib` son self-contained — cargar el
+  `artifact_path` de un run anterior con `predecir()` devuelve ese
+  modelo tal cual quedó; las `predicciones` y métricas de todos los
+  runs se conservan en la base.
+- **Ciclo de vida de artefactos**: el volumen `model_artifacts` crece
+  ~2 archivos por run. Borrar `.joblib` de runs obsoletos es seguro:
+  con la misma semilla (`MODEL_SEED`) y los mismos datos el artefacto
+  se regenera, y sus métricas permanecen en `model_eval`.
+- **Diagnóstico de fallas**: `docker compose logs model`. Si falla con
+  `Timeout esperando ciclo de ingesta`, revisar `docker compose logs
+  ingest` y las últimas filas de `fetch_log` — `model` espera a que la
+  ingesta complete su ciclo antes de entrenar. Un `model` fallido no
+  interrumpe `ingest` ni `dash` (`restart: "no"`); basta corregir la
+  causa y re-ejecutar el comando.
 
 ## 7. Notas
 

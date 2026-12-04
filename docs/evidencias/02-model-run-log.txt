@@ -1,0 +1,13 @@
+== log del run del modelo (ultima ejecucion) ==
+ Container afores-consar-dashboard-mysql-1 Running 
+ Container afores-consar-dashboard-mysql-1 Waiting 
+ Container afores-consar-dashboard-mysql-1 Healthy 
+ Container afores-consar-dashboard-model-run-555049a6371d Creating 
+ Container afores-consar-dashboard-model-run-555049a6371d Created 
+2026-12-04 00:30:28,981 INFO ciclo de ingesta completo (6600 filas), iniciando
+2026-12-04 00:30:29,290 INFO dataset: 5970 muestras etiquetadas, 810 prospecto (corte 2025-12-01)
+2026-12-04 00:30:29,341 INFO train=4890 (hasta 2025-06-01) test=1080 (desde 2025-07-01) baseline=0.400
+2026-12-04 00:30:29,611 INFO logreg_multinomial   acc=0.756 bal_acc=0.743 f1_macro=0.748
+2026-12-04 00:30:35,011 INFO random_forest        acc=0.808 bal_acc=0.802 f1_macro=0.802
+2026-12-04 00:30:35,691 INFO run_id=10 guardado (model_runs/model_eval/predicciones)
+2026-12-04 00:30:36,026 INFO monitoreo: 2 cohortes evaluadas (maduras: 8)

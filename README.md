@@ -213,6 +213,9 @@ docker compose -f docker-compose.test.yml -p afores-test down -v
 
 Material de apoyo en `docs/`:
 
+- [evidencias/](docs/evidencias/) — mapeo explícito de cada etapa de
+  MLOps a su implementación y evidencia (salidas capturadas del stack:
+  runs, métricas, monitoreo, calidad, tests).
 - [diccionario-datos.md](docs/diccionario-datos.md) — diccionario de
   datos en tablas Markdown; el mismo contenido en CSV está en
   [diccionario/](docs/diccionario/) (un archivo por tabla, descripciones

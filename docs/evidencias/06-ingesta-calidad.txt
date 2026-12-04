@@ -1,0 +1,17 @@
+ts	componente	detalle	filas
+2026-12-03 18:36:09	calidad	checks=24 warns=8 fails=0	24
+2026-12-03 18:36:09	rendimientos	snapshots; errores=0	6600
+2026-12-03 18:34:20	comisiones	serie por afore; errores=0	2071
+2026-12-03 18:33:39	afores	catalogo completo	11
+2026-12-02 21:08:04	rendimientos	snapshots; errores=0	6600
+2026-12-02 21:06:40	comisiones	serie por afore; errores=0	2071
+2026-12-02 21:06:31	afores	catalogo completo	11
+check_nombre	estado	n
+completitud_grupo	ok	1
+completitud_grupo	warn	3
+cortes_serie	warn	3
+duplicados	ok	4
+frescura	warn	2
+integridad	ok	3
+nulos	ok	4
+rango_valores	ok	4

@@ -1,0 +1,9 @@
+run_id	ts	split_fecha	n_train	n_test	horizonte_meses
+10	2026-12-04 00:30:29	2025-06-01	4890	1080	3
+9	2026-12-03 23:47:43	2025-06-01	4890	1080	3
+8	2026-12-03 23:38:23	2025-06-01	4890	1080	3
+7	2026-12-03 23:37:55	2025-06-01	4890	1080	3
+6	2026-12-03 23:37:10	2025-06-01	4890	1080	3
+run_id	modelo	acc	bal	f1	artifact_path
+10	logreg_multinomial	0.756	0.743	0.748	/app/artifacts/run_10_logreg_multinomial.joblib
+10	random_forest	0.808	0.802	0.802	/app/artifacts/run_10_random_forest.joblib
