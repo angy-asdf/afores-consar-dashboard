@@ -734,18 +734,20 @@ def actualizar_monitor(_):
 
     mon["modelo_l"] = mon.modelo.map(
         lambda m: MODELO_LABELS.get(m, m))
+    mon["corte"] = mon.fecha_corte.astype(str).str[:7]
     fig = px.line(
-        mon, x="fecha_corte", y="f1_macro", color="modelo_l",
+        mon, x="corte", y="f1_macro", color="modelo_l",
         facet_row="run_id", markers=True,
         title="Desempeño en predicciones maduras (F1 macro por cohorte)",
-        labels={"f1_macro": "F1 macro", "fecha_corte": "",
+        labels={"f1_macro": "F1 macro", "corte": "",
                 "modelo_l": "Modelo", "run_id": "Run"})
     fig.add_hline(y=0.33, line_dash="dash", line_color="gray",
                   annotation_text="azar ~0.33")
     fig.update_layout(template="plotly_white",
                       yaxis={"range": [0, 1.05]})
+    fig.update_xaxes(type="category")
     fig.update_traces(
-        hovertemplate="%{x|%Y-%m} · F1 %{y:.3f}<extra>%{fullData.name}"
+        hovertemplate="%{x} · F1 %{y:.3f}<extra>%{fullData.name}"
                       "</extra>")
 
     pendientes = int(coh.n.iloc[0]) - len(mon)

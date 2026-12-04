@@ -33,18 +33,37 @@ esta carpeta) y en el sistema corriendo (tablas/pestañas).
 | [06-ingesta-calidad.txt](06-ingesta-calidad.txt) | Bitácora del pipeline (`fetch_log`) y resumen de checks de calidad por tipo/estado (`data_quality`) |
 | [07-pytest.txt](07-pytest.txt) | Tests unitarios: 13 passed (los 12 de integración corren en CI sobre el stack de prueba con API mock) |
 
-### Screenshots por agregar
+### Capturas del dashboard (PNG generados)
 
-Para cerrar las evidencias visuales, capturar desde
-`http://localhost:8051` y guardar aquí (PNG):
+Las gráficas se exportan con [generar_figs.py](generar_figs.py), que
+invoca los mismos callbacks del dashboard dentro del contenedor `dash`
+— son exactamente las figuras que ve el usuario, sin screenshots
+manuales:
 
-- [ ] `dash-modelo.png` — pestaña **"Modelo"**: barras de métricas +
-      matriz de confusión + tabla de predicciones
-- [ ] `dash-monitoreo.png` — pestaña **"Monitoreo"**: F1 macro por
-      cohorte + tabla de evaluaciones + nota de pendientes
-- [ ] `dash-resumen.png` — pestaña "Resumen" (contexto del dashboard)
-- [ ] `ci-run.png` — workflow de GitHub Actions en verde
-      (`github.com/angy-asdf/afores-consar-dashboard/actions`)
+| PNG | Contenido |
+|---|---|
+| [dash-modelo-metricas.png](dash-modelo-metricas.png) | Pestaña "Modelo": comparación accuracy / balanced acc / F1 macro de ambos modelos |
+| [dash-modelo-confusion.png](dash-modelo-confusion.png) | Matriz de confusión del Random Forest en test |
+| [dash-monitoreo-f1.png](dash-monitoreo-f1.png) | Pestaña "Monitoreo": F1 macro realizado por cohorte y run (referencia azar ~0.33) |
+| [dash-comisiones.png](dash-comisiones.png) | Comisión anual por AFORE (contexto del dashboard) |
+| [dash-rend-rank.png](dash-rend-rank.png) | Ranking de rendimiento por AFORE en una SIEFORE |
+| [dash-rend-serie.png](dash-rend-serie.png) | Serie mensual de rendimiento de la SIEFORE |
+
+Regenerarlas (requiere el stack arriba; ~2-4 min la primera vez por la
+descarga de Chromium para kaleido):
+
+```bash
+docker compose run --rm -v ./docs:/docs dash bash -c \
+  "apt-get update -qq && apt-get install -y -qq chromium >/dev/null \
+   && pip install -q 'kaleido>=1' \
+   && BROWSER_PATH=/usr/bin/chromium python /docs/evidencias/generar_figs.py"
+```
+
+(En Windows/Git Bash anteponer `MSYS_NO_PATHCONV=1`.)
+
+Las DataTables del dashboard no se exportan como imagen; su contenido
+ya está cubierto por las consultas SQL de esta carpeta. Opcional:
+`ci-run.png` — captura manual del workflow de GitHub Actions en verde.
 
 ## Cómo se regenera cada evidencia
 
