@@ -4,6 +4,10 @@ Prototipo de tres contenedores con datos reales de la CONSAR, obtenidos de la
 API pública `https://api.datosmexico.org`. Requiere Docker Engine con
 Compose v2 o Docker Desktop iniciado (en Windows, modo de contenedores Linux).
 
+## Publicación
+
+Artículo en Medium: [Implementación de un ciclo MLOps para la clasificación del rendimiento de las AFORE](https://medium.com/p/453fcf36555f)
+
 ## Arquitectura
 
 ```
